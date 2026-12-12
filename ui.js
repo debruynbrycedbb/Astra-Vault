@@ -1,11 +1,11 @@
 // Lobby, header, modals and the Earth view. Reads Game.state, acts through Game.act().
-import Game from './game.js?v=6';
-import { getMachine, spriteStyle } from './slots.js?v=6';
-import { sfx } from './sound.js?v=6';
-import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=6';
-import { buildBond, renderBond, setBondUI } from './bond.js?v=6';
-import { buildMarket, renderMarket, setMarketUI } from './market.js?v=6';
-import { startFeed } from './feed.js?v=6';
+import Game from './game.js?v=7';
+import { getMachine, spriteStyle } from './slots.js?v=7';
+import { sfx } from './sound.js?v=7';
+import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=7';
+import { buildBond, renderBond, setBondUI } from './bond.js?v=7';
+import { buildMarket, renderMarket, setMarketUI } from './market.js?v=7';
+import { startFeed } from './feed.js?v=7';
 
 const $ = (s) => document.querySelector(s);
 const fmt = (x) => Game.fmt(x);
@@ -40,8 +40,8 @@ function renderHeader() {
 
 // ---------------------------------------------------------------- lobby
 const MACHINE_BLURB = {
-  galactic: 'Starfighters, saucers and black-hole wilds on 5 reels × 4 rows.',
-  deepsea: 'Marlin, mahi-mahi and golden-lure wilds on 5 reels × 3 rows.',
+  galactic: 'Starfighters, saucers and black-hole wilds on 5 reels × 4 rows. Bonus: 5 free spins with a wild reel.',
+  deepsea: 'Marlin, mahi-mahi and golden-lure wilds on 5 reels × 3 rows. Bonus: 7 free spins where bonus cards turn wild.',
 };
 
 function renderLobby() {
@@ -172,7 +172,7 @@ async function openStation3d() {
   load.hidden = false;
   load.textContent = 'Docking with Astra Vault… 0%';
   try {
-    const m = await import('./station3d.js?v=6');
+    const m = await import('./station3d.js?v=7');
     station = await m.openStation($('#world'), {
       onUse: (route) => { sfx.click(); location.hash = route; },
       onProgress: (f) => { load.textContent = `Docking with Astra Vault… ${Math.round(f * 100)}%`; },

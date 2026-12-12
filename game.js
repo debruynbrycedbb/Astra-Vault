@@ -50,7 +50,7 @@ const CONFIG = {
     // spin wins, while big wins (bigWinX or more) become bigBoost[level] times as likely.
     // bigBoost is set so payback dips only slightly per beer (see README).
     hitDrop: 0.07,
-    bigBoost: [1, 1.55, 2.1, 2.65],
+    bigBoost: [1, 2.05, 3.1, 4.1],
     pricePct: 0.02, minPrice: 50, // price follows the wallet: 2%, at least 50 CR
   },
   bigWinX: 10, // a win of 10x the bet or more is a "big win"
@@ -68,12 +68,16 @@ const CONFIG = {
       name: 'Galactic Reels',
       theme: 'space',
       cols: 5, rows: 4,
-      payScale: 10, // multiplies every pay below; tuned for ~94.5% base payback (see README)
+      payScale: 7.00, // multiplies every pay below; with the bonus, total payback ~96% (see README)
       // Measured with no Buzz (600k-2M spins); used for Buzz odds. Win sizes are in multiples of the bet.
-      baseHitRate: 0.3088, baseLineRTP: 0.940, bigRate: 0.0182, bigMean: 17.04, smallMean: 2.168,
+      baseHitRate: 0.2877, baseLineRTP: 0.597, bigRate: 0.0075, bigMean: 15.70, smallMean: 1.710, triggerRate: 0.0200, bonusRTP: 0.345,
       wild: 'wild', wildReels: [1, 2, 3], // wilds land on reels 2-4 only
+      // Bonus: 3+ bonus cards anywhere start 5 free spins; in each free spin one random
+      // reel (of reels 2-4, where wilds land) turns into all wilds.
+      bonus: { need: 3, spins: 5, mode: 'wildReel', reels: [1, 2, 3], betFactor: 1 },
       // pays: line-bet multiples for 3, 4, 5 in a row. w: weight on every reel.
       symbols: {
+        bonus:     { name: 'Bonus Card', pays: [0, 0, 0], w: 2.40 }, // tuned for a bonus about 1 spin in 50
         wild:      { name: 'Black Hole Wild', pays: [10, 50, 250], w: 6 },
         astronaut: { name: 'Astronaut',  pays: [10, 50, 250], w: 2 },
         ship:      { name: 'Starfighter', pays: [8, 40, 150], w: 3 },
@@ -94,10 +98,14 @@ const CONFIG = {
       name: 'Deep Sea Reels: Big Catch',
       theme: 'sea',
       cols: 5, rows: 3,
-      payScale: 8.8, // tuned for ~94.5% base payback
-      baseHitRate: 0.2859, baseLineRTP: 0.945, bigRate: 0.0181, bigMean: 17.47, smallMean: 2.348,
+      payScale: 6.15, // with the bonus, total payback ~96%
+      baseHitRate: 0.2593, baseLineRTP: 0.570, bigRate: 0.0075, bigMean: 15.72, smallMean: 1.790, triggerRate: 0.0200, bonusRTP: 0.374,
       wild: 'wild', wildReels: [1, 2, 3],
+      // Bonus: 3+ bonus cards anywhere start 7 free spins at the same bet; during free
+      // spins bonus cards land more often (freeWeight) and every one turns into a wild.
+      bonus: { need: 3, spins: 7, mode: 'cardsWild', freeWeight: 6, betFactor: 1 },
       symbols: {
+        bonus:    { name: 'Bonus Card', pays: [0, 0, 0], w: 3.1 }, // tuned for a bonus about 1 spin in 50
         wild:     { name: 'Golden Lure Wild', pays: [10, 50, 250], w: 6 },
         marlin:   { name: 'Blue Marlin', pays: [10, 50, 250], w: 2 },
         sailfish: { name: 'Sailfish',  pays: [8, 40, 150], w: 3 },
@@ -142,31 +150,56 @@ function makeLines(rows, n) {
 const LINES = {};
 for (const id in CONFIG.slots) LINES[id] = makeLines(CONFIG.slots[id].rows, CONFIG.lines);
 
-function reelWeights(slot, reel) {
+function reelWeights(slot, reel, free = false) {
   const list = [];
   for (const [id, s] of Object.entries(slot.symbols)) {
     if (id === slot.wild && !slot.wildReels.includes(reel)) continue;
-    list.push([id, s.w]);
+    list.push([id, free && id === 'bonus' && slot.bonus.freeWeight ? slot.bonus.freeWeight : s.w]);
   }
   const total = list.reduce((t, [, w]) => t + w, 0);
   return { list, total };
 }
-const WEIGHTS = {};
+const WEIGHTS = {}, FREE_WEIGHTS = {};
 for (const id in CONFIG.slots) {
   const s = CONFIG.slots[id];
   WEIGHTS[id] = Array.from({ length: s.cols }, (_, c) => reelWeights(s, c));
+  FREE_WEIGHTS[id] = Array.from({ length: s.cols }, (_, c) => reelWeights(s, c, true));
 }
 
-function drawSymbol(slotId, reel) {
-  const { list, total } = WEIGHTS[slotId][reel];
+function drawSymbol(slotId, reel, free = false) {
+  const { list, total } = (free ? FREE_WEIGHTS : WEIGHTS)[slotId][reel];
   let x = rng() * total;
   for (const [id, w] of list) { if ((x -= w) < 0) return id; }
   return list[list.length - 1][0];
 }
 
-function randomGrid(slotId) {
+function randomGrid(slotId, free = false) {
   const s = CONFIG.slots[slotId];
-  return Array.from({ length: s.cols }, (_, c) => Array.from({ length: s.rows }, () => drawSymbol(slotId, c)));
+  return Array.from({ length: s.cols }, (_, c) => Array.from({ length: s.rows }, () => drawSymbol(slotId, c, free)));
+}
+
+// [col, row] of every bonus card on a grid
+function bonusCells(grid) {
+  const out = [];
+  grid.forEach((col, c) => col.forEach((sym, r) => { if (sym === 'bonus') out.push([c, r]); }));
+  return out;
+}
+
+// One free spin's grid. Galactic: a random row turns into wilds. Deep Sea: bonus
+// cards land more often and each turns into a wild. 'changed' lists the wild cells
+// the bonus made, so the view can light them up.
+function freeGrid(slotId) {
+  const s = CONFIG.slots[slotId];
+  const grid = randomGrid(slotId, true);
+  const changed = [];
+  let reel = null;
+  if (s.bonus.mode === 'wildReel') {
+    reel = s.bonus.reels[Math.floor(rng() * s.bonus.reels.length)];
+    for (let r = 0; r < s.rows; r++) { grid[reel][r] = s.wild; changed.push([reel, r]); }
+  } else {
+    for (const [c, r] of bonusCells(grid)) { grid[c][r] = s.wild; changed.push([c, r]); }
+  }
+  return { grid, changed, reel };
 }
 
 // grid[col][row] -> line wins (amounts in credits for the given total bet)
@@ -212,7 +245,8 @@ function freshState() {
   const st = {
     v: 1,
     wallet: CONFIG.startCredits,
-    stats: { spins: 0, wagered: 0, won: 0, biggestWin: 0, jackpots: 0, beers: 0, beerSpend: 0 },
+    stats: { spins: 0, wagered: 0, won: 0, biggestWin: 0, jackpots: 0, beers: 0, beerSpend: 0, bonuses: 0, bonusWon: 0 },
+    free: {}, // slotId -> { bet, left, total, won } while a bonus round is waiting or running
     drinks: [], // times beers were drunk (ms), kept for the rolling 30-minute window
     bond: freshBond(),
     market: freshMarket(),
@@ -237,6 +271,10 @@ function load() {
     Object.assign(st, saved);
     st.stats = { ...freshState().stats, ...saved.stats };
     if (!Array.isArray(st.drinks)) st.drinks = [];
+    st.free = {};
+    for (const [id, f] of Object.entries(saved.free || {})) {
+      if (CONFIG.slots[id] && f && f.left > 0 && f.bet > 0) st.free[id] = { bet: f.bet, left: f.left, total: f.total || f.left, won: f.won || 0 };
+    }
     st.bond = { ...freshBond(), ...(saved.bond || {}) };
     if (!Array.isArray(st.bond.lots)) st.bond.lots = [];
     st.market = { ...freshMarket(), ...(saved.market || {}) };
@@ -276,6 +314,7 @@ const actions = {
   spin(slotId) {
     const s = CONFIG.slots[slotId];
     if (!s) return { ok: false, reason: 'No such machine.' };
+    if (state.free[slotId]) return freeSpin(slotId);
     const bet = state.bets[slotId];
     if (state.wallet + 1e-9 < bet) return { ok: false, reason: 'Not enough credits for this bet.' };
     state.wallet = round2(state.wallet - bet);
@@ -311,7 +350,17 @@ const actions = {
     if (total > state.stats.biggestWin) state.stats.biggestWin = total;
     const big = total >= bet * CONFIG.bigWinX;
     if (total >= bet * CONFIG.logWinX && !jackpot) log(`Big win on ${s.name}: ${fmt(total)} CR (${Math.round(total / bet)}x the bet).`, 'win');
-    const result = { ok: true, slotId, grid, wins, total, bet, jackpot, big, buzz };
+    // bonus trigger: 3+ bonus cards anywhere
+    const cards = bonusCells(grid);
+    let trigger = null;
+    if (cards.length >= s.bonus.need) {
+      state.free[slotId] = { bet, left: s.bonus.spins, total: s.bonus.spins, won: 0 };
+      state.stats.bonuses++;
+      trigger = { spins: s.bonus.spins, cells: cards };
+      log(`BONUS on ${s.name}: ${s.bonus.spins} free spins at ${fmt(bet)} CR.`, 'win');
+    }
+
+    const result = { ok: true, slotId, grid, wins, total, bet, jackpot, big, buzz, trigger, cards };
     emit({ type: 'spin', ...result });
     return result;
   },
@@ -490,12 +539,38 @@ function odds(slotId, level) {
   const hit = Math.max(0, s.baseHitRate - b.hitDrop * level);
   const big = Math.min(hit, s.bigRate * b.bigBoost[level]);
   const small = hit - big;
-  return { level, hitRate: hit, bigRate: big, smallRate: small, bigBoost: b.bigBoost[level], payback: small * s.smallMean + big * s.bigMean + JP_EV };
+  return { level, hitRate: hit, bigRate: big, smallRate: small, bigBoost: b.bigBoost[level], payback: small * s.smallMean + big * s.bigMean + s.bonusRTP + JP_EV };
 }
 
 function buzzText(level) {
   const b = CONFIG.beer;
   return `win chance −${Math.round(b.hitDrop * level * 100)} points, big wins (${CONFIG.bigWinX}×+) ×${b.bigBoost[level]} as likely`;
+}
+
+// A free spin of a waiting bonus round: no cost, no jackpot roll, no Buzz.
+function freeSpin(slotId) {
+  const s = CONFIG.slots[slotId], f = state.free[slotId];
+  const fg = forced.length ? { grid: forced.shift(), changed: [], reel: null } : freeGrid(slotId);
+  const wins = evaluate(slotId, fg.grid, f.bet * s.bonus.betFactor);
+  const total = round2(wins.reduce((t, w) => t + w.win, 0));
+  state.grids[slotId] = fg.grid;
+  f.left--;
+  f.won = round2(f.won + total);
+  state.wallet = round2(state.wallet + total);
+  state.stats.won = round2(state.stats.won + total);
+  state.stats.bonusWon = round2(state.stats.bonusWon + total);
+  if (total > state.stats.biggestWin) state.stats.biggestWin = total;
+  const free = { n: f.total - f.left, of: f.total, reel: fg.reel, changed: fg.changed };
+  let done = null;
+  if (f.left <= 0) {
+    done = { won: f.won, bet: f.bet, spins: f.total };
+    delete state.free[slotId];
+    if (f.won > state.stats.biggestWin) state.stats.biggestWin = f.won;
+    log(`Bonus on ${s.name} paid ${fmt(f.won)} CR over ${f.total} free spins (${Math.round(f.won / f.bet)}x the bet).`, 'win');
+  }
+  const result = { ok: true, slotId, grid: fg.grid, wins, total, bet: f.bet, jackpot: null, big: total >= f.bet * CONFIG.bigWinX, buzz: 0, free, done, cards: [] };
+  emit({ type: 'spin', ...result });
+  return result;
 }
 
 // Outcome class of a spin's total win, in multiples of the bet.
@@ -512,9 +587,15 @@ function playGrid(slotId, bet, level, forcedGrid) {
     const o = odds(slotId, level);
     const r = rng();
     const want = r < o.bigRate ? 'big' : r < o.hitRate ? 'small' : 'loss';
+    // Buzz never changes the bonus chance: whether this spin triggers is rolled
+    // with the normal chance and kept while the outcome class is matched.
+    const s = CONFIG.slots[slotId];
+    const wantBonus = rng() < s.triggerRate;
     for (let i = 0; i < 3000; i++) {
       const total = wins.reduce((t, w) => t + w.win, 0);
-      if (classOf(total, bet) === want) break;
+      const trig = bonusCells(grid).length >= s.bonus.need;
+      // a bonus spin keeps whatever line wins it naturally has; other spins match the class
+      if (wantBonus ? trig : !trig && classOf(total, bet) === want) break;
       grid = randomGrid(slotId);
       wins = evaluate(slotId, grid, bet);
     }
@@ -651,14 +732,24 @@ const forced = []; // grids queued by __astra.force() for the next spins
 
 // Simulate n spins without touching the player's state. Returns payback figures.
 function simulate(slotId, n = 200000, bet = 50, buzz = 0) {
-  let paid = 0, hits = 0, big = 0;
+  const s = CONFIG.slots[slotId];
+  let paid = 0, hits = 0, big = 0, bigSum = 0, triggers = 0, bonusPaid = 0, bonusMax = 0;
   for (let i = 0; i < n; i++) {
-    const w = playGrid(slotId, bet, buzz).wins;
-    const t = w.reduce((s, x) => s + x.win, 0);
-    paid += t; if (t > 0) hits++; if (t >= bet * CONFIG.bigWinX) big++;
+    const g = playGrid(slotId, bet, buzz);
+    const t = g.wins.reduce((a, x) => a + x.win, 0);
+    paid += t; if (t > 0) hits++; if (t >= bet * CONFIG.bigWinX) { big++; bigSum += t; }
+    if (bonusCells(g.grid).length >= s.bonus.need) {
+      triggers++;
+      let b = 0;
+      for (let k = 0; k < s.bonus.spins; k++) b += evaluate(slotId, freeGrid(slotId).grid, bet * s.bonus.betFactor).reduce((a, x) => a + x.win, 0);
+      bonusPaid += b; bonusMax = Math.max(bonusMax, b);
+    }
   }
-  const jpEV = JP_EV;
-  return { slotId, buzz, spins: n, baseRTP: paid / (n * bet), hitRate: hits / n, bigWinRate: big / n, jackpotRTPapprox: jpEV, totalRTPapprox: paid / (n * bet) + jpEV };
+  const base = paid / (n * bet), bonus = bonusPaid / (n * bet);
+  return { slotId, buzz, spins: n, baseRTP: base, hitRate: hits / n, bigWinRate: big / n,
+    bigMean: big ? bigSum / big / bet : 0, smallMean: hits - big ? (paid - bigSum) / (hits - big) / bet : 0,
+    triggerRate: triggers / n, oneIn: triggers ? n / triggers : Infinity, bonusRTP: bonus, avgBonusX: triggers ? bonusPaid / triggers / bet : 0, maxBonusX: bonusMax / bet,
+    jackpotRTPapprox: JP_EV, totalRTPapprox: base + bonus + JP_EV };
 }
 
 // ---------------------------------------------------------------- loop
@@ -680,7 +771,7 @@ addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 const Game = {
   CONFIG, LINES, SPEED, state, act, fmt,
   on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-  stipendWait, beerInfo, odds, clock, buzzText, bondInfo, tierFor, bondTotal,
+  stipendWait, beerInfo, odds, clock, buzzText, bonusCells, bondInfo, tierFor, bondTotal,
   marketInfo, marketStatus, feedError, posValue, usd,
   evaluate, simulate, randomGrid,
 };

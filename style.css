@@ -116,6 +116,28 @@ footer strong { color: var(--text); }
 .banner .a { font-weight: 700; font-size: 120px; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 30px rgba(255, 220, 120, 0.8); }
 .banner .s { color: var(--muted); font-size: 30px; letter-spacing: 0.1em; }
 .banner.jackpot { border-color: var(--cyan); box-shadow: 0 0 120px rgba(90, 240, 255, 0.8); }
+.banner.bonus { border-color: #ff7ae6; box-shadow: 0 0 120px rgba(255, 110, 230, 0.75); max-width: 1500px; }
+.banner.bonus .t { font-size: 72px; white-space: nowrap; }
+.cell.turned { animation: flip 0.45s ease-out; }
+@keyframes flip { from { transform: scaleX(0.1); filter: brightness(2.2); } }
+.banner.bonus .s { color: #f3e6ff; font-size: 32px; letter-spacing: 0.02em; line-height: 1.35; margin-top: 10px; }
+.banner.bonus .s b { color: var(--gold); letter-spacing: 0.1em; }
+
+/* Bonus round */
+.cell, .pt-sym { container-type: size; position: relative; }
+.m-galactic .cell.s-bonus::after, .pt-sym.s-bonus.gx::after { content: 'BONUS'; position: absolute; left: 9%; right: 9%; top: 69%; height: 24%; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 50%, rgb(52, 28, 72) 0%, rgb(34, 20, 58) 60%, rgba(30, 18, 52, 0) 100%);
+  font-family: var(--head); font-weight: 900; font-size: 22cqh; letter-spacing: 0.04em; color: #ffd76a;
+  background-clip: padding-box; text-shadow: 0 2px 0 #7a4a10, 0 0 10px rgba(255, 190, 80, 0.7), 0 0 3px #000; }
+.has-win .cell.card, .cell.card { filter: none; animation: pulse 0.8s ease-in-out infinite; box-shadow: 0 0 0 6px #ff7ae6 inset, 0 0 40px rgba(255, 120, 230, 0.9) inset; }
+.cell.turned { box-shadow: 0 0 0 5px #ffe07a inset, 0 0 34px rgba(255, 220, 120, 0.9) inset; }
+.wildrow { position: absolute; pointer-events: none; border-radius: 14px; border: 6px solid #ff7ae6; box-shadow: 0 0 60px rgba(255, 120, 230, 0.9), 0 0 40px rgba(255, 120, 230, 0.6) inset; animation: wglow 0.7s ease-in-out infinite; display: flex; align-items: flex-start; justify-content: center; }
+.wildrow span { margin-top: -26px; padding: 2px 18px; border-radius: 20px; background: #ff7ae6; color: #1a0420; font-weight: 900; font-size: 30px; letter-spacing: 0.12em; }
+@keyframes wglow { 50% { box-shadow: 0 0 20px rgba(255, 120, 230, 0.5), 0 0 12px rgba(255, 120, 230, 0.3) inset; } }
+.freebar { position: absolute; left: 50%; transform: translateX(-50%); padding: 6px 26px; border-radius: 30px; background: rgba(40, 6, 50, 0.88); border: 3px solid #ff7ae6; color: #fff; font-weight: 700; font-size: 26px; line-height: 1.2; white-space: nowrap; pointer-events: none; box-shadow: 0 0 30px rgba(255, 110, 230, 0.6); z-index: 2; }
+.freebar b { color: #ffd76a; letter-spacing: 0.06em; }
+.m-galactic .freebar { top: 186px; }
+.m-deepsea .freebar { top: 194px; }
 @keyframes pop { from { transform: translate(-50%, -55%) scale(0.6); opacity: 0; } }
 
 /* Buzz chip in the header */

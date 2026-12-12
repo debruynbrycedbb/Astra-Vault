@@ -1,6 +1,6 @@
 // Beer Machine view and the Buzz chip in the header. Reads Game.state, acts through Game.act('drink').
-import Game from './game.js?v=6';
-import { sfx } from './sound.js?v=6';
+import Game from './game.js?v=7';
+import { sfx } from './sound.js?v=7';
 
 const $ = (s, el = document) => el.querySelector(s);
 const fmt = (x) => Game.fmt(x);

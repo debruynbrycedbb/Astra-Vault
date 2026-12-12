@@ -5,8 +5,9 @@ A luxury casino station in low Earth orbit, played in the browser with **fiction
 Stage 1: the station lobby, a saved wallet and two slot machines, **Galactic Reels** and **Deep Sea Reels: Big Catch**.
 Stage 2: the **Beer Machine** on the Bar Deck. Its timed Buzz makes spins win less often, but big wins more likely.
 Stage 3: the **Station Bond** on the Finance Deck. It pays tiered interest every 15 minutes of play.
-3D station (this version): on desktop, **Enter the station (3D)** lets you walk the casino deck in first person and press E at a machine to play it.
+3D station: on desktop, **Enter the station (3D)** lets you walk the casino deck in first person and press E at a machine to play it.
 Stage 4: the **Amplified Market** on the Finance Deck: fictional long positions at 10×, 25× or 50× on the real BTC-USD price.
+Slot bonus (this version): **bonus cards** on both slots start free spins about once every 50 spins.
 
 ## Play locally
 ```bash
@@ -34,28 +35,32 @@ Push to `main`, then on GitHub go to Settings → Pages → Source "Deploy from 
 
 ## How the slots work
 - Galactic Reels: 5 reels × 4 rows. Deep Sea Reels: 5 reels × 3 rows. Both have 50 fixed lines, read left to right from reel 1 with 3, 4 or 5 in a row. Only the best win on each line pays, and wins on different lines add up.
-- **Wild** replaces any symbol and lands on reels 2, 3 and 4 only. There are no scatters or bonus rounds, by design.
+- **Wild** replaces any symbol except the bonus card and lands on reels 2, 3 and 4 only.
+- **Bonus card:** 3 or more anywhere on the reels start a bonus round, about 1 spin in 50 on both machines. The cards only start the bonus; they don't pay on their own. Free spins cost nothing, play at the bet that won them, play themselves after one press of Spin, and end with a **BONUS WIN** total.
+  - **Galactic Reels:** the picture's scatter cell with its text changed to "BONUS". **5 free spins**; in each one, one of reels 2, 3 or 4 turns completely wild (it glows while the reels turn). A bonus pays about 17× the bet on average.
+  - **Deep Sea Reels:** the boat **BONUS** card from the picture. **7 free spins**; bonus cards land more often and each one flips into a wild. A bonus pays about 19× the bet on average.
+  - A waiting or half-played bonus is saved (`state.free`), so leaving or reloading doesn't lose it. Beer Buzz never changes the bonus chance.
 - **Jackpots:** 1% of every bet grows that machine's Mini, Major and Grand. Each spin can win one, with a chance of `bet × chancePerCredit`, so every credit bet has the same jackpot value whatever the bet size. A won jackpot drops back to its seed.
-- **Payback**, measured over 2 × 1,000,000 simulated spins per machine: lines pay about 94% and jackpots about 1.6%, for about 96% in total. The win rate is about 31% of spins (Galactic) and 29% (Deep Sea), and about 1.8% of spins win 10× the bet or more.
+- **Payback**, measured over 600,000+ simulated spins per machine: normal spins pay about 60% (Galactic) and 57% (Deep Sea), bonus rounds about 35% and 37%, and jackpots about 1.6%, for about 96% in total. The win rate is about 29% of spins (Galactic) and 26% (Deep Sea), and about 0.75% of spins win 10× the bet or more.
 - **Safety net:** with less than 5 CR left, the lobby offers a 1,000 CR crew stipend, once an hour.
 - **The art:** each machine's reference picture is the cabinet. The reel symbols are cut from the same picture as sprites, and the number boxes and buttons sit exactly over the painted ones. Positions are in pixels of the 1920 × 1080 picture (`ART` in `slots.js`).
 
 ## How the Beer Machine works
 - A **Zero-G Lager** costs 2% of your wallet (at least 50 CR) and gives a **5-minute Buzz** on its own timer.
-- **Fewer wins, bigger ones.** Per active beer, a spin is **7 percentage points less likely to win**, but **big wins (10× the bet or more) become more likely**: ×1.55, ×2.1 and ×2.65 for 1, 2 and 3 beers. The small wins are what you give up. Line pays themselves don't change.
+- **Fewer wins, bigger ones.** Per active beer, a spin is **7 percentage points less likely to win**, but **big wins (10× the bet or more) become more likely**: ×2.05, ×3.1 and ×4.1 for 1, 2 and 3 beers. The small wins are what you give up. Line pays themselves don't change.
 - **At most 3 beers in any rolling 30 minutes.** At the limit, the machine shows the time the next beer becomes available.
-- How it works inside a spin: with Buzz, the outcome type (loss, small win or big win) is picked first with the Buzz odds. Then reel results are drawn until one of that type lands, so every pay still comes from a real reel result. Jackpot chances don't change.
+- How it works inside a spin: with Buzz, the outcome type (loss, small win or big win) is picked first with the Buzz odds. Then reel results are drawn until one of that type lands, so every pay still comes from a real reel result. Jackpot and bonus chances don't change: whether a spin starts a bonus is rolled first with the normal chance.
 - `bigBoost` (in `CONFIG.beer`) is set so payback dips only a little per beer, which leaves the beer's price as its real cost. The odds for both machines show on the machine screen and again before each drink. Measured over 150,000 spins per level (predicted values in brackets):
 
 | Buzz | Galactic: any win | Galactic: big win | Galactic payback | Deep Sea: any win | Deep Sea: big win | Deep Sea payback |
 |---|---|---|---|---|---|---|
-| none | 30.8% (30.9) | 1.7% (1.8) | 94% (96) | 28.7% (28.6) | 1.8% (1.8) | 97% (96) |
-| ×1 | 24.0% (23.9) | 2.8% (2.8) | 95% (95) | 21.7% (21.6) | 2.8% (2.8) | 94% (95) |
-| ×2 | 17.1% (16.9) | 3.9% (3.8) | 96% (95) | 14.6% (14.6) | 3.8% (3.8) | 92% (93) |
-| ×3 | 9.9% (9.9) | 4.8% (4.8) | 93% (95) | 7.6% (7.6) | 4.8% (4.8) | 91% (92) |
+| none | 28.8% (28.8) | 0.75% (0.75) | 95–96% (96) | 26.0% (25.9) | 0.75% (0.75) | 96–97% (96) |
+| ×1 | 21.8% (21.8) | 1.5% (1.5) | 93% (95) | 18.9% (18.9) | 1.5% (1.5) | 94% (94) |
+| ×2 | 14.8% (14.8) | 2.3% (2.3) | 93% (94) | 11.9% (11.9) | 2.3% (2.3) | 94% (93) |
+| ×3 | 8.0% (7.8) | 3.1% (3.1) | 92% (92) | 5.2% (4.9) | 3.1% (3.1) | 91% (91) |
 
-Payback in a sample this size swings by 1–2 points because big wins are rare.
-- To tune: `hitDrop` sets how much win chance each beer costs, and `bigBoost` sets how much more likely big wins become. If you change pays or symbol weights, re-measure `baseHitRate`, `bigRate`, `bigMean` and `smallMean` for each slot.
+Payback in a sample this size swings by 1–2 points because big wins and bonuses are rare.
+- To tune: `hitDrop` sets how much win chance each beer costs, and `bigBoost` sets how much more likely big wins become. If you change pays or symbol weights, re-measure `baseHitRate`, `baseLineRTP`, `bigRate`, `bigMean`, `smallMean`, `triggerRate` and `bonusRTP` for each slot with `Game.simulate`.
 - Buzz timers use real time, so a Buzz keeps running down while the game is closed. Buzz never affects the Station Bond or the Amplified Market.
 
 ## How the Station Bond works
@@ -104,14 +109,15 @@ Payback in a sample this size swings by 1–2 points because big wins are rare.
 
 ## Balancing tips
 All numbers are in `CONFIG` at the top of `game.js`.
-- `payScale` multiplies every pay of one machine, which makes it the quickest way to change payback.
+- `payScale` multiplies every pay of one machine (bonus wins included), which makes it the quickest way to change payback.
+- The bonus card's `w` sets the bonus chance (about 1 in 50 now). In `bonus`: `spins`, `need`, `reels` (Galactic's wild reels), `freeWeight` (how often Deep Sea cards land in free spins) and `betFactor` (free-spin bet as a share of the bet).
 - Symbol `w` (weight) sets how often a symbol lands. A higher wild weight gives more wins.
-- To check a change, open the browser console and run `Game.simulate('galactic', 1000000)`. It returns `baseRTP` (lines), `hitRate` and an approximate `totalRTPapprox`.
+- To check a change, open the browser console and run `Game.simulate('galactic', 1000000)`. It returns `baseRTP` (normal spins), `bonusRTP`, `triggerRate` (`oneIn`), `avgBonusX`, `hitRate` and an approximate `totalRTPapprox`.
 
 ## Testing and debug hooks
 - `?speed=20` speeds up all animations.
 - `__astra.drinksAgo([1, 4, 26])` sets beers as drunk 1, 4 and 26 minutes ago (Buzz ×2, limit reached). `Game.simulate('galactic', 100000, 50, 2)` simulates at Buzz ×2 (keep each run to ~150,000 spins or the browser stalls), and `Game.odds('deepsea', 1)` gives the predicted odds.
-- `__astra.give(5000)` adds credits, and `__astra.force(grid)` sets the next spin's grid (`grid[col][row]` of symbol ids).
+- `__astra.give(5000)` adds credits, and `__astra.force(grid)` sets the next spin's grid (`grid[col][row]` of symbol ids). Put 3 `'bonus'` symbols in it to start a bonus.
 - `__astra.bondSkip(15)` skips 15 minutes of bond play time, and `__astra.bondReady()` clears the withdrawal cooldown. `?speed=60` also makes the bond clock run 60× faster.
 - `?feed=off` turns off the live price, so `__astra.price(50000)` can set prices by hand. `__astra.staleFeed()` makes the price 31 s old (frozen).
 - `#station` opens the 3D station. `__ui.station.debug.teleport(x, z)`, `.look(x, z)` and `.free = true` (walk without mouse capture, for scripted tests; then add key codes to `.keys`).

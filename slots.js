@@ -2,8 +2,8 @@
 // the picture is the cabinet, the reel cells are cut from it as sprites, and the
 // number boxes and buttons sit exactly over the ones painted in the picture.
 // All coordinates are pixels of the 1920 x 1080 picture.
-import Game from './game.js?v=6';
-import { sfx } from './sound.js?v=6';
+import Game from './game.js?v=7';
+import { sfx } from './sound.js?v=7';
 
 export const ART = {
   galactic: {
@@ -16,6 +16,7 @@ export const ART = {
       A: [[0, 1]], wild: [[1, 1], [2, 1]], comet: [[4, 1]],
       K: [[0, 2]], ten: [[1, 2]], astronaut: [[3, 2]],
       Q: [[0, 3]], crystal: [[1, 3]], J: [[3, 3]],
+      bonus: [[3, 1]], // the picture's SCATTER cell; its text is covered with "BONUS" (style.css)
     },
     // [x, y, w, h] boxes that cover the painted numbers, with the box colour
     fields: {
@@ -41,6 +42,7 @@ export const ART = {
       marlin: [[0, 0]], tuna: [[1, 0]], mahi: [[2, 0]], sailfish: [[3, 0]],
       tackle: [[0, 1]], rod: [[1, 1]], wild: [[2, 1]], finder: [[4, 1]],
       ring: [[0, 2]], compass: [[1, 2]], anchor: [[2, 2]], hook: [[3, 2]], ten: [[4, 2]],
+      bonus: [[4, 0]], // the boat BONUS card
     },
     fields: {
       grand: { r: [278, 100, 298, 44], bg: 'rgb(8,42,70)', cls: 'jp gold' },
@@ -110,6 +112,8 @@ class Machine {
         <svg class="paylines" viewBox="0 0 ${IMG_W} ${IMG_H}" preserveAspectRatio="none"></svg>
         <div class="fields"></div>
         <div class="hots"></div>
+        <div class="wildrow" hidden></div>
+        <div class="freebar" hidden></div>
         <div class="lineinfo" hidden></div>
         <div class="banner" hidden></div>
       </div></div>
@@ -189,8 +193,14 @@ class Machine {
 
   randomSym() { return this.symIds[(Math.random() * this.symIds.length) | 0]; }
 
+  inBonus() { return !!Game.state.free[this.id]; }
+
   press(k) {
     if (k !== 'spin') sfx.click();
+    if (this.inBonus() && ['minus', 'plus', 'max', 'auto'].includes(k)) {
+      this.ui.toast('Free spins are running at the bet that won them. Finish the bonus first.');
+      return;
+    }
     switch (k) {
       case 'spin': this.spinOrStop(); break;
       case 'minus': if (!this.spinning) Game.act('setBet', this.id, -1); break;
@@ -217,7 +227,10 @@ class Machine {
 
   spin() {
     if (this.spinning) return;
+    clearTimeout(this.freeTimer);
+    this.lastDone = null;
     this.hideBanner(true);
+    this.clearBonusFx();
     const res = Game.act('spin', this.id);
     if (!res.ok) {
       sfx.error();
@@ -232,6 +245,7 @@ class Machine {
     this.lastWin = 0;
     this.clearWins();
     this.render();
+    if (res.free && res.free.reel != null) this.showWildReel(res.free.reel);
 
     const g = this.geom();
     const rows = this.cfg.rows;
@@ -240,7 +254,7 @@ class Machine {
       const current = [...reel.strip.children].slice(0, rows).map((n) => n.outerHTML);
       const filler = 10 + c * 4;
       const parts = [this.cellHTML(this.randomSym(), reel.w, g.pitch, c, -1)];
-      res.grid[c].forEach((s, r) => parts.push(this.cellHTML(s, reel.w, g.pitch, c, r)));
+      this.landGrid(res)[c].forEach((s, r) => parts.push(this.cellHTML(s, reel.w, g.pitch, c, r)));
       for (let i = 0; i < filler; i++) parts.push(this.cellHTML(this.randomSym(), reel.w, g.pitch, c, -1, i % 2));
       parts.push(...current.map((h) => h.replace(/data-r="\d+"/, 'data-r="-1"')));
       reel.strip.style.transition = 'none';
@@ -264,20 +278,61 @@ class Machine {
     this.finish();
   }
 
+  // What the reels land on: in a Deep Sea free spin the cards land as cards, then flip.
+  landGrid(res) {
+    if (!res.free || this.cfg.bonus.mode !== 'cardsWild' || !res.free.changed.length) return res.grid;
+    const g = res.grid.map((col) => col.slice());
+    res.free.changed.forEach(([c, r]) => { g[c][r] = 'bonus'; });
+    return g;
+  }
+
   finish() {
     if (!this.spinning) return;
-    this.spinning = false;
     const res = this.result;
+    if (this.landGrid(res) !== res.grid && !this.flipping) {
+      // show the cards for a moment, then turn them into wilds
+      this.flipping = true;
+      this.reels.forEach((r) => clearTimeout(r.timer));
+      this.drawGrid(this.landGrid(res));
+      res.free.changed.forEach(([c, r]) => this.cellAt(c, r)?.classList.add('card'));
+      sfx.click();
+      this.flipTimer = setTimeout(() => this.finish(), 650 / Game.SPEED);
+      return;
+    }
+    clearTimeout(this.flipTimer);
+    this.flipping = false;
+    this.spinning = false;
     this.drawGrid(res.grid);
     this.shownWallet = null;
     this.lastWin = res.total;
     this.render();
     if (res.wins.length) this.showWins(res.wins);
-    if (res.jackpot) { sfx.jackpot(); this.showBanner(`${res.jackpot.tier.toUpperCase()} JACKPOT`, res.total, 'jackpot'); }
+    if (res.free) res.free.changed.forEach(([c, r]) => this.cellAt(c, r)?.classList.add('turned'));
+    if (res.trigger) {
+      // bonus won: light the cards, stop auto spin, wait for one press of Spin
+      this.setAuto(false);
+      res.trigger.cells.forEach(([c, r]) => this.cellAt(c, r)?.classList.add('card'));
+      sfx.jackpot();
+      const f = Game.state.free[this.id], b = this.cfg.bonus;
+      const how = b.mode === 'wildReel'
+        ? `On every free spin one of reels 2, 3 or 4 turns into wilds. Free spins play at your bet of ${fmtBet(f.bet)} CR.`
+        : `Every bonus card that lands turns into a wild. Free spins play at your bet of ${fmtBet(f.bet)} CR.`;
+      this.showBanner(`BONUS! ${res.trigger.spins} FREE SPINS`, null, 'bonus', `${how}<br><b>Press SPIN to start</b>`);
+    }
+    else if (res.done) { sfx.jackpot(); this.showBanner('BONUS WIN', res.done.won, 'bonus', `CR over ${res.done.spins} free spins · ${Math.round(res.done.won / res.done.bet)}× your bet`); }
+    else if (res.jackpot) { sfx.jackpot(); this.showBanner(`${res.jackpot.tier.toUpperCase()} JACKPOT`, res.total, 'jackpot'); }
     else if (res.big) { sfx.win(true); this.showBanner('BIG WIN', res.total, 'big'); }
     else if (res.total > 0) sfx.win(false);
+    this.lastDone = res.done;
     this.ui.refresh();
-    if (this.auto) {
+    this.render();
+    if (res.free && !res.done) {
+      // free spins play themselves
+      const wait = (res.big ? 2600 : res.total > 0 ? 1500 : 800) / Game.SPEED;
+      this.freeTimer = setTimeout(() => { if (!this.spinning && this.el.isConnected && this.inBonus()) this.spin(); }, wait);
+      return;
+    }
+    if (this.auto && !res.trigger) {
       const wait = (res.jackpot || res.big ? 2600 : res.total > 0 ? 900 : 350) / Game.SPEED;
       this.autoTimer = setTimeout(() => { if (this.auto && !this.spinning && this.el.isConnected) this.spin(); }, wait);
     }
@@ -302,7 +357,7 @@ class Machine {
     const svg = $('.paylines', this.el);
     const info = $('.lineinfo', this.el);
     const colors = this.art.lineColors;
-    const buzz = this.result && this.result.buzz ? ` · Buzz ×${this.result.buzz}` : '';
+    const buzz = this.result && this.result.free ? ` · Free spin ${this.result.free.n}/${this.result.free.of}` : this.result && this.result.buzz ? ` · Buzz ×${this.result.buzz}` : '';
     this.el.classList.add('has-win');
     const drawAll = () => {
       svg.innerHTML = wins.map((w, i) => `<polyline points="${this.linePath(Game.LINES[this.id][w.line])}" stroke="${colors[i % colors.length]}" />`).join('');
@@ -325,11 +380,13 @@ class Machine {
     }, 1400 / Math.min(Game.SPEED, 4));
   }
 
-  showBanner(title, amount, kind) {
+  showBanner(title, amount, kind, sub) {
     const b = $('.banner', this.el);
     b.className = `banner ${kind}`;
-    b.innerHTML = `<div class="t">${title}</div><div class="a">0.00</div><div class="s">CR · tap to continue</div>`;
+    b.innerHTML = `<div class="t">${title}</div>${amount == null ? '' : '<div class="a">0.00</div>'}<div class="s">${sub || 'CR · tap to continue'}</div>`;
     b.hidden = false;
+    clearTimeout(this.bannerTimer);
+    if (amount == null) return; // stays until Spin is pressed
     const el = $('.a', b), t0 = performance.now(), dur = 1400 / Game.SPEED;
     const step = (t) => {
       const k = Math.min(1, (t - t0) / dur);
@@ -337,11 +394,39 @@ class Machine {
       if (k < 1 && !b.hidden) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-    clearTimeout(this.bannerTimer);
-    this.bannerTimer = setTimeout(() => this.hideBanner(), 2600 / Game.SPEED);
+    this.bannerTimer = setTimeout(() => this.hideBanner(), (kind === 'bonus' ? 4200 : 2600) / Game.SPEED);
   }
 
   hideBanner() { $('.banner', this.el).hidden = true; }
+
+  showWildReel(c) {
+    const a = this.art, g = this.geom(), w = $('.wildrow', this.el);
+    w.style.cssText = `left:${a.cols[c][0]}px;top:${g.top}px;width:${a.cols[c][1] - a.cols[c][0]}px;height:${g.height}px`;
+    w.innerHTML = '<span>WILD REEL</span>';
+    w.hidden = false;
+  }
+
+  clearBonusFx() {
+    $('.wildrow', this.el).hidden = true;
+    this.el.querySelectorAll('.cell.turned, .cell.card').forEach((n) => n.classList.remove('turned', 'card'));
+  }
+
+  // counter above the reels while a bonus is waiting or running
+  renderFree() {
+    const bar = $('.freebar', this.el), f = Game.state.free[this.id];
+    if (!f) {
+      bar.hidden = !this.lastDone;
+      if (this.lastDone) bar.innerHTML = `<b>BONUS COMPLETE</b> · ${fmt(this.lastDone.won)} CR`;
+      return;
+    }
+    const played = f.total - f.left;
+    const won = f.won - (this.spinning && this.result ? this.result.total : 0);
+    const waiting = !this.spinning && !this.freeTimerLive();
+    bar.hidden = false;
+    bar.innerHTML = played === 0
+      ? `<b>BONUS</b> · ${f.total} free spins${waiting ? ' · press SPIN to start' : ''}`
+      : `<b>FREE SPIN ${played} / ${f.total}</b> · bonus win ${fmt(won)} CR${waiting ? ' · press SPIN' : ''}`;
+  }
 
   render() {
     const st = Game.state;
@@ -349,19 +434,23 @@ class Machine {
     const jp = st.jackpots[this.id];
     const set = (k, text) => { const f = this.fields[k]; if (f.textContent !== text) { f.textContent = text; fitText(f.parentNode, +f.dataset.max); } };
     set('credits', fmt(wallet));
-    set('bet', fmtBet(st.bets[this.id]));
+    const free = st.free[this.id];
+    set('bet', fmtBet(free ? free.bet : st.bets[this.id]));
     set('grand', fmt(jp.grand));
     set('major', fmt(jp.major));
     set('mini', fmt(jp.mini));
     set('win', this.spinning ? '' : this.lastWin > 0 ? fmt(this.lastWin) : '0.00');
     this.fields.win.parentNode.classList.toggle('zero', !(this.lastWin > 0) || this.spinning);
     $('.m-credits', this.el).textContent = fmt(wallet);
-    $('.m-bet', this.el).textContent = fmtBet(st.bets[this.id]);
+    $('.m-bet', this.el).textContent = fmtBet(free ? free.bet : st.bets[this.id]);
+    this.renderFree();
     $('.m-win', this.el).textContent = this.spinning ? '…' : fmt(this.lastWin);
-    const broke = st.wallet < st.bets[this.id];
+    const broke = !free && st.wallet < st.bets[this.id];
     this.hot.spin.classList.toggle('dim', broke && !this.spinning);
     this.el.querySelector('.mspin').textContent = this.spinning ? 'STOP' : 'SPIN';
   }
+
+  freeTimerLive() { return this.result && this.result.free && !this.result.done && this.inBonus(); }
 
   fit() {
     const top = document.getElementById('top').offsetHeight;
@@ -379,13 +468,23 @@ class Machine {
     const bet = Game.state.bets[this.id], lineBet = bet / Game.CONFIG.lines;
     const rows = Object.entries(this.cfg.symbols).map(([id, s]) => {
       const p = s.pays.map((x) => fmt(x * this.cfg.payScale * lineBet));
-      return `<tr><td><div class="pt-sym" style="${spriteStyle(this.id, id, 84, 84 * this.geom().pitch / ((this.art.cols[0][1] - this.art.cols[0][0])))}"></div></td><td>${s.name}${id === this.cfg.wild ? '<small>Replaces every symbol. Reels 2, 3 and 4 only.</small>' : ''}</td><td>${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td></tr>`;
+      const pic = `<div class="pt-sym s-${id}${this.id === 'galactic' ? ' gx' : ''}" style="${spriteStyle(this.id, id, 84, 84 * this.geom().pitch / ((this.art.cols[0][1] - this.art.cols[0][0])))}"></div>`;
+      if (id === 'bonus') return `<tr><td>${pic}</td><td>${s.name}<small>${this.bonusText()}</small></td><td colspan="3">Starts the bonus</td></tr>`;
+      return `<tr><td>${pic}</td><td>${s.name}${id === this.cfg.wild ? '<small>Replaces every symbol except the bonus card. Reels 2, 3 and 4 only.</small>' : ''}</td><td>${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td></tr>`;
     }).join('');
     const bz = Game.beerInfo().level, o = Game.odds(this.id, bz);
     const buzzNote = bz ? `<p class="warn"><b>Buzz ×${bz} active.</b> Pays are unchanged, but right now ${(o.hitRate * 100).toFixed(1)}% of spins win (normally ${(this.cfg.baseHitRate * 100).toFixed(1)}%) and ${(o.bigRate * 100).toFixed(1)}% win ${Game.CONFIG.bigWinX}× the bet or more (normally ${(this.cfg.bigRate * 100).toFixed(1)}%).</p>` : '';
     return `<h2>${this.cfg.name}: paytable</h2>${buzzNote}
       <p>Wins in credits at your current bet of <b>${fmtBet(bet)} CR</b> (${fmt(lineBet)} per line). Matching symbols must start on reel 1 and run left to right along one of the ${Game.CONFIG.lines} lines.</p>
       <table class="pt"><thead><tr><th></th><th>Symbol</th><th>3×</th><th>4×</th><th>5×</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  bonusText() {
+    const b = this.cfg.bonus;
+    const start = `${b.need} or more anywhere start ${b.spins} free spins (about 1 spin in ${Math.round(1 / this.cfg.triggerRate)}).`;
+    return b.mode === 'wildReel'
+      ? `${start} In every free spin one of reels 2, 3 or 4 turns completely wild. Free spins play at the bet that won them and cost nothing.`
+      : `${start} During free spins bonus cards land more often and every one turns into a wild. Free spins play at the bet that won them and cost nothing.`;
   }
 
   infoHTML() {
@@ -397,10 +496,11 @@ class Machine {
       <ul>
         <li>${this.cfg.cols} reels × ${rows} rows, ${Game.CONFIG.lines} fixed lines. Your total bet is split evenly across all lines.</li>
         <li>A line pays when 3, 4 or 5 matching symbols run from the leftmost reel. Only the best win on each line pays; wins on different lines add up.</li>
-        <li><b>Wild</b> stands in for any symbol and lands on reels 2, 3 and 4 only. There are no scatters or bonus rounds.</li>
+        <li><b>Wild</b> stands in for any symbol except the bonus card and lands on reels 2, 3 and 4 only.</li>
+        <li><b>Bonus card:</b> ${this.bonusText()} The bonus pays on average about ${Math.round(this.cfg.bonusRTP / this.cfg.triggerRate)}× the bet that won it. A waiting bonus is saved if you leave or close the page. Beer Buzz never changes the bonus chance.</li>
         <li><b>Jackpots:</b> 1% of every bet grows this machine's Mini, Major and Grand. Each spin has a small chance to win one, and the chance grows with your bet (Mini about 1 in ${Math.round(1 / (jp.chancePerCredit.mini * Game.state.bets[this.id])).toLocaleString('en-US')} spins at your current bet). A won jackpot restarts at ${fmt(jp.seed.mini)} / ${fmt(jp.seed.major)} / ${fmt(jp.seed.grand)} CR.</li>
         <li><b>Beer Buzz</b> (Bar Deck): each active beer makes a spin ${Math.round(Game.CONFIG.beer.hitDrop * 100)} percentage points less likely to win (normally about ${Math.round(this.cfg.baseHitRate * 100)}% of spins win here), while big wins of ${Game.CONFIG.bigWinX}× the bet or more get ×${Game.CONFIG.beer.bigBoost.slice(1).join(' / ×')} as likely for 1 / 2 / 3 beers. The pay for each line stays the same. Jackpot chances don't change. The Beer Machine shows the exact odds before every drink.</li>
-        <li>Expected payback over a very long run, with no Buzz: about 96% of what you bet (about 94% from lines, 2% from jackpots). Short sessions swing a lot either way.</li>
+        <li>Expected payback over a very long run, with no Buzz: about ${Math.round((this.cfg.baseLineRTP + this.cfg.bonusRTP + 0.016) * 100)}% of what you bet (about ${Math.round(this.cfg.baseLineRTP * 100)}% from normal spins, ${Math.round(this.cfg.bonusRTP * 100)}% from bonus rounds, 2% from jackpots). Short sessions swing a lot either way.</li>
         <li>Keys: <kbd>Space</kbd> spins, and pressing it again while the reels turn stops them at once. Auto spin keeps going until you stop it or the bet is more than your wallet.</li>
         <li>Fictional station credits only. Nothing here is real money.</li>
       </ul>
@@ -409,8 +509,10 @@ class Machine {
 
   stop() {
     this.setAuto(false);
-    clearTimeout(this.autoTimer);
     if (this.spinning) this.slam();
+    clearTimeout(this.autoTimer);
+    clearTimeout(this.freeTimer);
+    this.result = null; // a bonus left half-played waits for a press of Spin on return
   }
 }
 
