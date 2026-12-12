@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Astra Vault · Orbital Casino</title>
+  <meta name="description" content="A luxury casino station in low Earth orbit. A browser game played with fictional station credits only.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+
+  <header id="top">
+    <button id="back" class="chip" hidden>◀ Lobby</button>
+    <div class="brand"><span class="logo">ASTRA VAULT</span><span class="tag">Orbital Casino</span></div>
+    <div class="wallet"><span class="lbl">Wallet</span><span id="wallet">0.00</span><span class="cr">CR</span></div>
+    <button id="mute" class="chip" title="Sound on/off">🔊</button>
+  </header>
+
+  <main id="lobby" class="screen">
+    <section class="hero">
+      <h1>ASTRA VAULT</h1>
+      <p>A luxury casino station in low Earth orbit. Corporate patrons, artificial gravity, and Earth turning below the viewport.</p>
+    </section>
+
+    <section id="stipend" class="panel stipend" hidden></section>
+
+    <section class="stats" id="stats"></section>
+
+    <h2 class="deck">Gaming Deck · Slot Lounge</h2>
+    <section class="cards" id="machines"></section>
+
+    <h2 class="deck">Coming aboard</h2>
+    <section class="cards locked">
+      <div class="card lock"><div class="ico">🍺</div><h3>Beer Machine</h3><p>Timed Buzz boosts for casino games. Bigger wins, more losses. Stage 2.</p></div>
+      <div class="card lock"><div class="ico">🏦</div><h3>Station Bond</h3><p>Tiered interest from 2.5% to 10% every 15 minutes. Stage 3.</p></div>
+      <div class="card lock"><div class="ico">📈</div><h3>Amplified Market</h3><p>Fictional positions on a live BTC reference price, up to 50×. Stage 4.</p></div>
+      <div class="card lock"><div class="ico">🛰️</div><h3>Upper Decks</h3><p>Reputation unlocks new rooms, games and station events. Stage 5.</p></div>
+    </section>
+
+    <h2 class="deck">Station log</h2>
+    <section class="panel feed" id="feed"></section>
+
+    <footer>
+      <p><strong>Fictional credits only.</strong> Astra Vault uses play money. Credits can't be bought, sold or exchanged for anything real.</p>
+      <p>Slot art: Bryce de Bruyn's reference images. Fonts: Orbitron and Rajdhani (Google Fonts, SIL Open Font License).</p>
+      <p><button id="reset" class="link">Reset save</button></p>
+    </footer>
+  </main>
+
+  <main id="machine" class="screen" hidden></main>
+
+  <div id="modal" class="modal" hidden><div class="box"><button class="close" aria-label="Close">✕</button><div class="body"></div></div></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="ui.js?v=1"></script>
+</body>
+</html>

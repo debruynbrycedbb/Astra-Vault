@@ -1,0 +1,195 @@
+// Lobby, header, modals and the Earth view. Reads Game.state, acts through Game.act().
+import Game from './game.js?v=1';
+import { getMachine, spriteStyle } from './slots.js?v=1';
+import { sfx } from './sound.js?v=1';
+
+const $ = (s) => document.querySelector(s);
+const fmt = (x) => Game.fmt(x);
+let current = null; // machine on screen
+
+const ui = {
+  modal(html) {
+    const m = $('#modal');
+    m.querySelector('.body').innerHTML = html;
+    m.hidden = false;
+  },
+  closeModal() { $('#modal').hidden = true; },
+  toast(text) {
+    const t = $('#toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(ui._toast);
+    ui._toast = setTimeout(() => { t.hidden = true; }, 3200);
+  },
+  refresh() { renderHeader(); if (!$('#lobby').hidden) renderLobby(); },
+};
+
+// ---------------------------------------------------------------- header
+function renderHeader() {
+  const shown = current && current.shownWallet != null ? current.shownWallet : Game.state.wallet;
+  $('#wallet').textContent = fmt(shown);
+  $('#mute').textContent = Game.state.muted ? '🔇' : '🔊';
+}
+
+// ---------------------------------------------------------------- lobby
+const MACHINE_BLURB = {
+  galactic: 'Starfighters, saucers and black-hole wilds on 5 reels × 4 rows.',
+  deepsea: 'Marlin, mahi-mahi and golden-lure wilds on 5 reels × 3 rows.',
+};
+
+function renderLobby() {
+  const st = Game.state;
+  $('#stats').innerHTML = `
+    <div class="stat"><span>Wallet</span><b>${fmt(st.wallet)} CR</b></div>
+    <div class="stat"><span>Total bet</span><b>${fmt(st.stats.wagered)} CR</b></div>
+    <div class="stat"><span>Biggest win</span><b>${fmt(st.stats.biggestWin)} CR</b></div>
+    <div class="stat"><span>Spins</span><b>${st.stats.spins.toLocaleString('en-US')}</b></div>`;
+
+  const cards = Object.entries(Game.CONFIG.slots).map(([id, s]) => `
+    <button class="card machine-card" data-go="${id}">
+      <div class="thumb" style="background-image:url('${id === 'galactic' ? 'assets/img/galactic-reels.jpg?v=1' : 'assets/img/deep-sea-reels.jpg?v=1'}')"></div>
+      <h3>${s.name}</h3>
+      <p>${MACHINE_BLURB[id]}</p>
+      <div class="jp-row"><span>Grand</span><b>${fmt(st.jackpots[id].grand)}</b><span>Major</span><b>${fmt(st.jackpots[id].major)}</b></div>
+      <div class="play">PLAY ▶</div>
+    </button>`).join('');
+  const box = $('#machines');
+  if (box.dataset.sig !== cards) { box.innerHTML = cards; box.dataset.sig = cards; }
+
+  // safety net
+  const sp = $('#stipend');
+  const broke = st.wallet < Game.CONFIG.stipend.below;
+  sp.hidden = !broke;
+  if (broke) {
+    const wait = Game.stipendWait();
+    sp.innerHTML = wait > 0
+      ? `<b>Wallet empty.</b> The crew stipend of ${fmt(Game.CONFIG.stipend.amount)} CR is ready in <b>${clock(wait)}</b>.`
+      : `<b>Wallet empty.</b> The station crew can spot you ${fmt(Game.CONFIG.stipend.amount)} CR (once an hour). <button class="btn" id="take-stipend">Take stipend</button>`;
+    const b = $('#take-stipend');
+    if (b) b.onclick = () => { const r = Game.act('stipend'); if (!r.ok) ui.toast(r.reason); sfx.win(); ui.refresh(); };
+  }
+
+  const feed = st.feed.slice(0, 12).map((f) => `<div class="row ${f.kind || ''}"><time>${new Date(f.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time><span>${escapeHTML(f.text)}</span></div>`).join('');
+  if ($('#feed').dataset.sig !== feed) { $('#feed').innerHTML = feed; $('#feed').dataset.sig = feed; }
+}
+
+function clock(ms) {
+  const s = Math.ceil(ms / 1000), m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+const escapeHTML = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------------------------------------------------------- routing
+function show(route) {
+  if (current) { current.stop(); current.el.remove(); current = null; }
+  ui.closeModal();
+  const id = Game.CONFIG.slots[route] ? route : null;
+  $('#lobby').hidden = !!id;
+  $('#machine').hidden = !id;
+  $('#back').hidden = !id;
+  document.body.classList.toggle('in-machine', !!id);
+  if (id) {
+    current = getMachine(id, ui);
+    $('#machine').appendChild(current.el);
+    current.render();
+    current.fit();
+    requestAnimationFrame(() => current && current.fit());
+  } else {
+    renderLobby();
+    scrollTo(0, 0);
+  }
+  renderHeader();
+}
+
+addEventListener('hashchange', () => show(location.hash.slice(1)));
+addEventListener('resize', () => current && current.fit());
+
+document.addEventListener('click', (e) => {
+  const go = e.target.closest('[data-go]');
+  if (go) { sfx.click(); location.hash = go.dataset.go; }
+});
+$('#back').onclick = () => { sfx.click(); location.hash = ''; };
+$('#mute').onclick = () => { Game.act('mute'); renderHeader(); };
+$('#reset').onclick = () => {
+  if (confirm('Reset your Astra Vault save? Your wallet goes back to 10,000 CR and all stats and jackpots restart.')) { Game.act('reset'); location.hash = ''; show(''); }
+};
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('.close')) ui.closeModal(); });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') ui.closeModal();
+  if (e.code === 'Space' && current && $('#modal').hidden) { e.preventDefault(); current.press('spin'); }
+});
+
+Game.on(() => renderHeader());
+setInterval(() => { renderHeader(); if (!$('#lobby').hidden) renderLobby(); }, 1000);
+
+// ---------------------------------------------------------------- Earth view
+// A procedural Earth turning below the station, drawn on a 2D canvas.
+const sky = $('#sky');
+const g = sky.getContext('2d');
+let W = 0, H = 0, stars = [], tex = null;
+
+function makeEarthTexture() {
+  const tw = 1024, th = 512;
+  const c = document.createElement('canvas'); c.width = tw; c.height = th;
+  const x = c.getContext('2d');
+  // value noise
+  const N = 64, grid = Array.from({ length: N * N }, () => Math.random());
+  const at = (i, j) => grid[((j % N + N) % N) * N + ((i % N + N) % N)];
+  const smooth = (t) => t * t * (3 - 2 * t);
+  const noise = (u, v) => { const i = Math.floor(u), j = Math.floor(v), fu = smooth(u - i), fv = smooth(v - j);
+    return at(i, j) * (1 - fu) * (1 - fv) + at(i + 1, j) * fu * (1 - fv) + at(i, j + 1) * (1 - fu) * fv + at(i + 1, j + 1) * fu * fv; };
+  const fbm = (u, v) => noise(u, v) * 0.5 + noise(u * 2, v * 2) * 0.25 + noise(u * 4, v * 4) * 0.125 + noise(u * 8, v * 8) * 0.0625;
+  const img = x.createImageData(tw, th);
+  for (let py = 0; py < th; py++) for (let px = 0; px < tw; px++) {
+    const u = (px / tw) * 16, v = (py / th) * 8;
+    const h = fbm(u, v), cl = fbm(u * 1.7 + 40, v * 2.4 + 9);
+    const lat = Math.abs(py / th - 0.5) * 2;
+    let r, gg, b;
+    if (h > 0.53) { const k = (h - 0.53) * 4; r = 60 + k * 90; gg = 110 + k * 50 - lat * 30; b = 50 + k * 20; if (lat > 0.82) { r = gg = b = 235; } }
+    else { const k = h / 0.53; r = 8 + k * 20; gg = 40 + k * 60; b = 90 + k * 90; }
+    const cloud = Math.max(0, (cl - 0.5) * 3.2);
+    r += (240 - r) * Math.min(1, cloud); gg += (245 - gg) * Math.min(1, cloud); b += (255 - b) * Math.min(1, cloud);
+    const o = (py * tw + px) * 4; img.data[o] = r; img.data[o + 1] = gg; img.data[o + 2] = b; img.data[o + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+
+function resizeSky() {
+  W = sky.width = innerWidth; H = sky.height = innerHeight;
+  stars = Array.from({ length: Math.round(W * H / 3500) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.3 + 0.2, a: Math.random() }));
+}
+
+let skyFrame = 0;
+function drawSky(t) {
+  // Earth turns slowly, so every other frame is enough; skipped entirely while a machine is open.
+  if (document.body.classList.contains('in-machine') || (skyFrame++ % 2)) { requestAnimationFrame(drawSky); return; }
+  g.fillStyle = '#03040c'; g.fillRect(0, 0, W, H);
+  const neb = g.createRadialGradient(W * 0.8, H * 0.15, 0, W * 0.8, H * 0.15, W * 0.6);
+  neb.addColorStop(0, 'rgba(120,60,200,.22)'); neb.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = neb; g.fillRect(0, 0, W, H);
+  for (const s of stars) { g.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(t / 1600 + s.a * 9)); g.fillStyle = '#fff'; g.fillRect(s.x, s.y, s.r, s.r); }
+  g.globalAlpha = 1;
+
+  if (!tex) tex = makeEarthTexture();
+  const R = Math.max(W, H) * 0.9, cx = W * 0.5, cy = H + R * 0.62;
+  g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
+  const scale = (2 * R) / tex.height, tw = tex.width * scale;
+  const off = ((t / 1000) * 6) % tw; // slow turn
+  for (let x0 = cx - R - off; x0 < cx + R; x0 += tw) g.drawImage(tex, x0, cy - R, tw, 2 * R);
+  const shade = g.createRadialGradient(cx - R * 0.3, cy - R * 0.5, R * 0.2, cx, cy, R);
+  shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(0.75, 'rgba(0,0,20,.25)'); shade.addColorStop(1, 'rgba(0,0,10,.85)');
+  g.fillStyle = shade; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  g.restore();
+  const atm = g.createRadialGradient(cx, cy, R * 0.98, cx, cy, R * 1.06);
+  atm.addColorStop(0, 'rgba(110,190,255,.55)'); atm.addColorStop(1, 'rgba(60,120,255,0)');
+  g.fillStyle = atm; g.beginPath(); g.arc(cx, cy, R * 1.06, 0, Math.PI * 2); g.fill();
+  requestAnimationFrame(drawSky);
+}
+addEventListener('resize', resizeSky);
+resizeSky();
+try { requestAnimationFrame(drawSky); } catch (e) { /* the game still plays without the view */ }
+
+// ---------------------------------------------------------------- start
+show(location.hash.slice(1));
+window.__ui = { ui, show, spriteStyle, get current() { return current; } };
