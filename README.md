@@ -3,7 +3,8 @@
 A luxury casino station in low Earth orbit, played in the browser with **fictional station credits only**. Credits can't be bought, sold or exchanged for anything real.
 
 Stage 1: the station lobby, a saved wallet and two slot machines, **Galactic Reels** and **Deep Sea Reels: Big Catch**.
-Stage 2 (this version): the **Beer Machine** on the Bar Deck. Its timed Buzz makes spins win less often, but big wins more likely.
+Stage 2: the **Beer Machine** on the Bar Deck. Its timed Buzz makes spins win less often, but big wins more likely.
+Stage 3 (this version): the **Station Bond** on the Finance Deck. It pays tiered interest every 15 minutes of play.
 
 ## Play locally
 ```bash
@@ -20,6 +21,7 @@ Push to `main`, then on GitHub go to Settings → Pages → Source "Deploy from 
 - `game.js`: **the rules and state**. Config block at the top (credits, bets, paytables, symbol weights, jackpots, stipend), slot maths, saving and `Game.act()`.
 - `slots.js`: the slot machine view. Draws each machine over its reference picture.
 - `ui.js`: lobby, header, routing (`#galactic`, `#deepsea`, `#beer`), modals and the turning Earth background.
+- `bond.js`: the Station Bond screen (vault, tier, deposits, rate table, withdraw confirmation).
 - `beer.js`: the Beer Machine screen, the drink confirmation and the Buzz chip in the header.
 - `sound.js`: small synthesized sound effects (no audio files).
 - `assets/img/`: the two reference pictures, resized to 1920 × 1080.
@@ -50,6 +52,24 @@ Payback in a sample this size swings by 1–2 points because big wins are rare.
 - To tune: `hitDrop` sets how much win chance each beer costs, and `bigBoost` sets how much more likely big wins become. If you change pays or symbol weights, re-measure `baseHitRate`, `bigRate`, `bigMean` and `smallMean` for each slot.
 - Buzz timers use real time, so a Buzz keeps running down while the game is closed. Buzz never affects the Station Bond or the Amplified Market.
 
+## How the Station Bond works
+- **Tiers** come from your wallet balance just before a deposit (so moving credits into the bond can't raise your tier):
+
+| Tier | Wallet needed | Rate per 15 min | Bond limit |
+|---|---|---|---|
+| Starter | 0 | 2.5% | 25,000 |
+| Bronze | 25,000 | 4% | 125,000 |
+| Silver | 100,000 | 6% | 500,000 |
+| Gold | 500,000 | 8% | 2,500,000 |
+| Elite | 2,000,000 | 10% | 10,000,000 |
+
+- **Each deposit keeps its rate.** Deposits made at the same tier are grouped together. The bond limit is the most the whole bond can hold, checked at your tier when you deposit.
+- **Interest builds up every second and is paid to the wallet every 15 minutes of play.** It doesn't compound. A deposit made halfway through a period earns half that period.
+- **Pauses when closed.** Only time with the game open counts. A background tab still counts. Gaps longer than 70 s, such as a sleeping computer, and any time with the game closed don't count. Progress through a period is saved.
+- **One withdrawal per hour** (real time), of any amount. It takes from the lowest-rate deposits first. Interest already built up is still paid at the next payout.
+- The crew stipend isn't paid while there are credits in the bond.
+- Balance: the rates are high on purpose (the bond is the station's money engine). The limits stop it from snowballing: Starter can earn at most 625 CR per 15 minutes. Tune it in `CONFIG.bond`.
+
 ## Controls
 - Click **SPIN** or press <kbd>Space</kbd>. Press it again while the reels turn to stop them at once.
 - **BET − / +** change the total bet (5 to 5,000 CR). **MAX BET** picks the biggest bet your wallet covers.
@@ -68,12 +88,12 @@ All numbers are in `CONFIG` at the top of `game.js`.
 - `?speed=20` speeds up all animations.
 - `__astra.drinksAgo([1, 4, 26])` sets beers as drunk 1, 4 and 26 minutes ago (Buzz ×2, limit reached). `Game.simulate('galactic', 100000, 50, 2)` simulates at Buzz ×2 (keep each run to ~150,000 spins or the browser stalls), and `Game.odds('deepsea', 1)` gives the predicted odds.
 - `__astra.give(5000)` adds credits, and `__astra.force(grid)` sets the next spin's grid (`grid[col][row]` of symbol ids).
+- `__astra.bondSkip(15)` skips 15 minutes of bond play time, and `__astra.bondReady()` clears the withdrawal cooldown. `?speed=60` also makes the bond clock run 60× faster.
 - `__ui.current` is the machine on screen (`press('spin')`, `press('auto')`).
 - Save key: `astra-vault-v1` in `localStorage`. **Reset save** is at the bottom of the lobby.
 - The game only changes while it's open: no offline earnings.
 
 ## Coming next
-3. Station Bond (tiered interest every 15 minutes, one withdrawal an hour).
 4. Amplified Market (fictional leveraged positions on a live BTC price).
 5. Reputation, unlocks and station events.
 

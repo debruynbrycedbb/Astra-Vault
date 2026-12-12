@@ -1,8 +1,9 @@
 // Lobby, header, modals and the Earth view. Reads Game.state, acts through Game.act().
-import Game from './game.js?v=3';
-import { getMachine, spriteStyle } from './slots.js?v=3';
-import { sfx } from './sound.js?v=3';
-import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=3';
+import Game from './game.js?v=4';
+import { getMachine, spriteStyle } from './slots.js?v=4';
+import { sfx } from './sound.js?v=4';
+import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=4';
+import { buildBond, renderBond, setBondUI } from './bond.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const fmt = (x) => Game.fmt(x);
@@ -22,7 +23,7 @@ const ui = {
     clearTimeout(ui._toast);
     ui._toast = setTimeout(() => { t.hidden = true; }, 3200);
   },
-  refresh() { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); },
+  refresh() { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); renderBond($('#bond')); },
 };
 
 // ---------------------------------------------------------------- header
@@ -43,7 +44,7 @@ function renderLobby() {
   const st = Game.state;
   $('#stats').innerHTML = `
     <div class="stat"><span>Wallet</span><b>${fmt(st.wallet)} CR</b></div>
-    <div class="stat"><span>Total bet</span><b>${fmt(st.stats.wagered)} CR</b></div>
+    <div class="stat"><span>In bond</span><b>${fmt(Game.bondTotal())} CR</b></div>
     <div class="stat"><span>Biggest win</span><b>${fmt(st.stats.biggestWin)} CR</b></div>
     <div class="stat"><span>Spins</span><b>${st.stats.spins.toLocaleString('en-US')}</b></div>`;
 
@@ -71,6 +72,11 @@ function renderLobby() {
     if (b) b.onclick = () => { const r = Game.act('stipend'); if (!r.ok) ui.toast(r.reason); sfx.win(); ui.refresh(); };
   }
 
+  const bo = Game.bondInfo();
+  $('#bond-card-state').innerHTML = bo.total > 0
+    ? `<b class="on">${fmt(bo.total)} CR in the bond</b> · next payout ${fmt(bo.perPeriod)} CR in ${Game.clock(bo.nextPayoutMs)}`
+    : `Your tier: <b>${bo.tier.name} · ${(bo.tier.rate * 100).toFixed(1).replace(/\.0$/, '')}%</b> per 15 min`;
+
   const bi = Game.beerInfo();
   $('#beer-card-state').innerHTML = bi.level
     ? `<b class="on">Buzz ×${bi.level} active</b> · wears off in ${Game.clock(bi.timers[0])}`
@@ -92,11 +98,18 @@ function show(route) {
   ui.closeModal();
   const id = Game.CONFIG.slots[route] ? route : null;
   const beer = route === 'beer';
-  $('#lobby').hidden = !!id || beer;
+  const bond = route === 'bond';
+  $('#lobby').hidden = !!id || beer || bond;
+  $('#bond').hidden = !bond;
   $('#machine').hidden = !id;
   $('#beer').hidden = !beer;
-  $('#back').hidden = !id && !beer;
+  $('#back').hidden = !id && !beer && !bond;
   document.body.classList.toggle('in-machine', !!id);
+  if (bond) {
+    if (!$('#bond').firstChild) buildBond($('#bond'));
+    renderBond($('#bond'));
+    scrollTo(0, 0);
+  }
   if (beer) {
     if (!$('#beer').firstChild) buildBeer($('#beer'));
     renderBeer($('#beer'));
@@ -108,7 +121,7 @@ function show(route) {
     current.render();
     current.fit();
     requestAnimationFrame(() => current && current.fit());
-  } else if (!beer) {
+  } else if (!beer && !bond) {
     renderLobby();
     scrollTo(0, 0);
   }
@@ -134,7 +147,9 @@ addEventListener('keydown', (e) => {
 });
 
 Game.on(() => renderHeader());
-setInterval(() => { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); }, 1000);
+setInterval(() => { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); renderBond($('#bond')); }, 1000);
+Game.on((e) => { if (e.type === 'bond' || e.type === 'bondPaid') ui.refresh(); if (e.type === 'bondPaid') { sfx.win(false); ui.toast(`Station Bond paid ${fmt(e.amount)} CR interest to your wallet.`); } });
+setBondUI(ui);
 setBeerUI(ui);
 
 // ---------------------------------------------------------------- Earth view

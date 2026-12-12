@@ -12,6 +12,22 @@ const CONFIG = {
   defaultBet: 25,
   lines: 50, // fixed paylines per slot, read left to right, 3+ in a row
   stipend: { amount: 1000, cooldownMs: 60 * 60 * 1000, below: 5 }, // safety net when broke
+  // Station Bond (stage 3). Interest is paid to the wallet and never compounds.
+  // Your tier comes from your wallet balance just before a deposit, and each deposit
+  // keeps the rate it was made at. The tier's cap is the most the whole bond can hold.
+  // Interest builds up every second the game is open and is paid every periodMs of
+  // play time; nothing builds up while the game is closed.
+  bond: {
+    periodMs: 15 * 60 * 1000,
+    withdrawCooldownMs: 60 * 60 * 1000, // one withdrawal per hour (real time)
+    tiers: [
+      { id: 'starter', name: 'Starter', min: 0, rate: 0.025, cap: 25000 },
+      { id: 'bronze', name: 'Bronze', min: 25000, rate: 0.04, cap: 125000 },
+      { id: 'silver', name: 'Silver', min: 100000, rate: 0.06, cap: 500000 },
+      { id: 'gold', name: 'Gold', min: 500000, rate: 0.08, cap: 2500000 },
+      { id: 'elite', name: 'Elite', min: 2000000, rate: 0.10, cap: 10000000 },
+    ],
+  },
   // Beer Machine (stage 2). Buzz affects casino games only, never the bond or the market.
   beer: {
     name: 'Zero-G Lager',
@@ -169,12 +185,18 @@ function freshJackpots() {
   return j;
 }
 
+function freshBond() {
+  // lots: deposits grouped by the tier (and rate) they were made at
+  return { lots: [], accrued: 0, progressMs: 0, lastWithdrawAt: 0, paidTotal: 0, payouts: 0 };
+}
+
 function freshState() {
   const st = {
     v: 1,
     wallet: CONFIG.startCredits,
     stats: { spins: 0, wagered: 0, won: 0, biggestWin: 0, jackpots: 0, beers: 0, beerSpend: 0 },
     drinks: [], // times beers were drunk (ms), kept for the rolling 30-minute window
+    bond: freshBond(),
     bets: {},
     grids: {},
     jackpots: freshJackpots(),
@@ -196,6 +218,8 @@ function load() {
     Object.assign(st, saved);
     st.stats = { ...freshState().stats, ...saved.stats };
     if (!Array.isArray(st.drinks)) st.drinks = [];
+    st.bond = { ...freshBond(), ...(saved.bond || {}) };
+    if (!Array.isArray(st.bond.lots)) st.bond.lots = [];
     for (const id in CONFIG.slots) {
       if (!CONFIG.bets.includes(st.bets[id])) st.bets[id] = CONFIG.defaultBet;
       st.jackpots[id] = { ...CONFIG.jackpot.seed, ...(saved.jackpots || {})[id] };
@@ -288,6 +312,7 @@ const actions = {
   stipend() {
     const left = stipendWait();
     if (state.wallet >= CONFIG.stipend.below) return { ok: false, reason: 'The crew stipend is only for empty wallets.' };
+    if (bondTotal() > 0) return { ok: false, reason: 'You still have credits in the Station Bond. Withdraw those first.' };
     if (left > 0) return { ok: false, reason: 'The next stipend is not ready yet.' };
     state.wallet = round2(state.wallet + CONFIG.stipend.amount);
     state.stipendAt = Date.now();
@@ -311,6 +336,46 @@ const actions = {
     log(`Drank a ${b.name} for ${fmt(info.price)} CR. Buzz ×${level}: ${buzzText(level)}.`, 'beer');
     emit({ type: 'drink' });
     return { ok: true, price: info.price, level };
+  },
+
+  deposit(amount) {
+    amount = round2(Number(amount));
+    if (!(amount > 0)) return { ok: false, reason: 'Enter an amount to deposit.' };
+    if (amount > state.wallet + 1e-9) return { ok: false, reason: `Your wallet only has ${fmt(state.wallet)} CR.` };
+    const tier = tierFor(state.wallet); // tier from the wallet BEFORE the deposit
+    const room = Math.max(0, tier.cap - bondTotal());
+    if (amount > room + 1e-9) return { ok: false, reason: room > 0 ? `Your ${tier.name} tier lets the bond hold up to ${fmt(tier.cap)} CR. You can add ${fmt(room)} CR more.` : `The bond is at your ${tier.name} limit of ${fmt(tier.cap)} CR. A bigger wallet unlocks a higher tier.` };
+    state.wallet = round2(state.wallet - amount);
+    const lot = state.bond.lots.find((l) => l.tier === tier.id);
+    if (lot) lot.amount = round2(lot.amount + amount);
+    else state.bond.lots.push({ tier: tier.id, rate: tier.rate, amount });
+    state.bond.lots.sort((a, b) => b.rate - a.rate);
+    log(`Deposited ${fmt(amount)} CR in the Station Bond at ${tier.name} rate (${pct1(tier.rate)} per 15 min).`, 'bond');
+    emit({ type: 'bond' });
+    return { ok: true, amount, tier: tier.id };
+  },
+
+  withdraw(amount) {
+    amount = round2(Number(amount));
+    const total = bondTotal();
+    if (!(amount > 0)) return { ok: false, reason: 'Enter an amount to withdraw.' };
+    if (amount > total + 1e-9) return { ok: false, reason: `The bond holds ${fmt(total)} CR.` };
+    const wait = withdrawWait();
+    if (wait > 0) return { ok: false, reason: `One withdrawal per hour. The next one is possible in ${clock(wait)}.` };
+    // take from the lowest-rate deposits first, so the best rates keep earning
+    let left = amount;
+    for (const lot of [...state.bond.lots].sort((a, b) => a.rate - b.rate)) {
+      const take = Math.min(lot.amount, left);
+      lot.amount = round2(lot.amount - take);
+      left = round2(left - take);
+      if (left <= 0) break;
+    }
+    state.bond.lots = state.bond.lots.filter((l) => l.amount > 0);
+    state.wallet = round2(state.wallet + amount);
+    state.bond.lastWithdrawAt = Date.now();
+    log(`Withdrew ${fmt(amount)} CR from the Station Bond.`, 'bond');
+    emit({ type: 'bond' });
+    return { ok: true, amount };
   },
 
   mute(on) {
@@ -393,6 +458,62 @@ function playGrid(slotId, bet, level, forcedGrid) {
   return { grid, wins };
 }
 
+// ---------------------------------------------------------------- Station Bond
+const pct1 = (x) => `${(x * 100).toFixed(1).replace(/\.0$/, '')}%`;
+function bondTotal() { return round2(state.bond.lots.reduce((t, l) => t + l.amount, 0)); }
+function tierFor(wallet) {
+  const tiers = CONFIG.bond.tiers;
+  let t = tiers[0];
+  for (const x of tiers) if (wallet >= x.min) t = x;
+  return t;
+}
+function withdrawWait() { return Math.max(0, state.bond.lastWithdrawAt + CONFIG.bond.withdrawCooldownMs - Date.now()); }
+function perPeriod() { return state.bond.lots.reduce((t, l) => t + l.amount * l.rate, 0); }
+
+// Everything the bond screen shows.
+function bondInfo() {
+  const tiers = CONFIG.bond.tiers;
+  const tier = tierFor(state.wallet);
+  const next = tiers[tiers.indexOf(tier) + 1] || null;
+  const total = bondTotal();
+  const b = state.bond;
+  return {
+    tier, next, toNext: next ? Math.max(0, next.min - state.wallet) : 0,
+    total, cap: tier.cap, room: Math.max(0, tier.cap - total),
+    perPeriod: round2(perPeriod()), accrued: b.accrued,
+    // play time left until the next payout, in real ms at the current test speed
+    nextPayoutMs: (CONFIG.bond.periodMs - b.progressMs) / SPEED, earning: total > 0 || b.accrued > 0,
+    withdrawWait: withdrawWait(), lots: b.lots.map((l) => ({ ...l, name: tiers.find((t) => t.id === l.tier)?.name || l.tier, perPeriod: round2(l.amount * l.rate) })),
+    paidTotal: b.paidTotal, payouts: b.payouts,
+  };
+}
+
+// Advances bond play time by dt ms. Only runs while the page is open.
+function bondTick(dt) {
+  const b = state.bond;
+  if (!(bondTotal() > 0 || b.accrued > 0)) { b.progressMs = 0; return; }
+  const period = CONFIG.bond.periodMs;
+  while (dt > 0) {
+    const step = Math.min(dt, period - b.progressMs);
+    b.accrued += perPeriod() * (step / period);
+    b.progressMs += step;
+    dt -= step;
+    if (b.progressMs >= period - 1e-6) {
+      b.progressMs = 0;
+      const pay = round2(b.accrued);
+      b.accrued = 0;
+      if (pay > 0) {
+        state.wallet = round2(state.wallet + pay);
+        b.paidTotal = round2(b.paidTotal + pay);
+        b.payouts++;
+        log(`Station Bond paid ${fmt(pay)} CR interest.`, 'bond');
+        emit({ type: 'bondPaid', amount: pay });
+      }
+      if (!(bondTotal() > 0)) break;
+    }
+  }
+}
+
 function stipendWait() {
   return Math.max(0, state.stipendAt + CONFIG.stipend.cooldownMs - Date.now());
 }
@@ -421,14 +542,25 @@ function simulate(slotId, n = 200000, bet = 50, buzz = 0) {
 }
 
 // ---------------------------------------------------------------- loop
-setInterval(() => { if (Date.now() - lastSaved > CONFIG.saveEveryMs) save(); }, 1000);
+// Play-time clock for the bond. A background tab only ticks about once a minute, so
+// gaps up to 70 s count; longer gaps (a sleeping computer) don't, and time with the
+// game closed never does, so the bond pauses while the game is closed.
+let lastTick = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  const gap = now - lastTick;
+  const dt = gap > 70000 ? 0 : gap;
+  lastTick = now;
+  bondTick(dt * SPEED);
+  if (Date.now() - lastSaved > CONFIG.saveEveryMs) save();
+}, 1000);
 addEventListener('pagehide', save);
 addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
 const Game = {
   CONFIG, LINES, SPEED, state, act, fmt,
   on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-  stipendWait, beerInfo, odds, clock, buzzText,
+  stipendWait, beerInfo, odds, clock, buzzText, bondInfo, tierFor, bondTotal,
   evaluate, simulate, randomGrid,
 };
 window.Game = Game;
@@ -438,6 +570,9 @@ window.__astra = {
   give: (n) => { state.wallet = round2(state.wallet + n); emit({ type: 'wallet' }); save(); },
   seed: (fn) => { rng = fn; },
   // e.g. __astra.drinksAgo([1, 4, 26]) = beers drunk 1, 4 and 26 minutes ago
+  // Station Bond: skip play time, or clear the withdrawal cooldown
+  bondSkip: (minutes) => { bondTick(minutes * 60000); emit({ type: 'bond' }); save(); },
+  bondReady: () => { state.bond.lastWithdrawAt = 0; emit({ type: 'bond' }); save(); },
   drinksAgo: (mins) => { state.drinks = mins.map((m) => Date.now() - m * 60000); emit({ type: 'drink' }); save(); },
 };
 export default Game;

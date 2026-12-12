@@ -1,5 +1,5 @@
 // Small synthesized sound effects (no audio files). Respects Game.state.muted.
-import Game from './game.js?v=3';
+import Game from './game.js?v=4';
 
 let ctx = null;
 function ac() {

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
@@ -34,18 +34,26 @@
     <h2 class="deck">Gaming Deck · Slot Lounge</h2>
     <section class="cards" id="machines"></section>
 
+    <h2 class="deck">Finance Deck</h2>
+    <section class="cards one">
+      <button class="card beer-card bond-card" data-go="bond">
+        <div class="ico">🏦</div>
+        <div><h3>Station Bond</h3><p>Park credits and earn 2.5% to 10% every 15 minutes of play, by tier. One withdrawal per hour.</p><div id="bond-card-state" class="beer-card-state"></div></div>
+        <div class="play">OPEN ▶</div>
+      </button>
+    </section>
+
     <h2 class="deck">Bar Deck</h2>
     <section class="cards one">
       <button class="card beer-card" data-go="beer">
         <div class="ico">🍺</div>
-        <div><h3>Beer Machine</h3><p>A Zero-G Lager gives a 5-minute Buzz: bigger line wins, but more losing spins. Optional, and up to 3 beers per 30 minutes.</p><div id="beer-card-state" class="beer-card-state"></div></div>
+        <div><h3>Beer Machine</h3><p>A Zero-G Lager gives a 5-minute Buzz: fewer winning spins, but big wins come more often. Optional, and up to 3 beers per 30 minutes.</p><div id="beer-card-state" class="beer-card-state"></div></div>
         <div class="play">VISIT ▶</div>
       </button>
     </section>
 
     <h2 class="deck">Coming aboard</h2>
     <section class="cards locked">
-      <div class="card lock"><div class="ico">🏦</div><h3>Station Bond</h3><p>Tiered interest from 2.5% to 10% every 15 minutes. Stage 3.</p></div>
       <div class="card lock"><div class="ico">📈</div><h3>Amplified Market</h3><p>Fictional positions on a live BTC reference price, up to 50×. Stage 4.</p></div>
       <div class="card lock"><div class="ico">🛰️</div><h3>Upper Decks</h3><p>Reputation unlocks new rooms, games and station events. Stage 5.</p></div>
     </section>
@@ -62,10 +70,11 @@
 
   <main id="machine" class="screen" hidden></main>
   <main id="beer" class="screen" hidden></main>
+  <main id="bond" class="screen" hidden></main>
 
   <div id="modal" class="modal" hidden><div class="box"><button class="close" aria-label="Close">✕</button><div class="body"></div></div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="ui.js?v=3"></script>
+  <script type="module" src="ui.js?v=4"></script>
 </body>
 </html>
