@@ -8,10 +8,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
 </head>
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
+  <div id="world" hidden><div id="world-load" class="world-load" hidden></div></div>
 
   <header id="top">
     <button id="back" class="chip" hidden>◀ Lobby</button>
@@ -25,6 +34,7 @@
     <section class="hero">
       <h1>ASTRA VAULT</h1>
       <p>A luxury casino station in low Earth orbit. Corporate patrons, artificial gravity, and Earth turning below the viewport.</p>
+      <div class="enter3d"><button class="btn" data-go="station">Enter the station (3D) ▶</button><small>Walk the casino deck in first person · keyboard and mouse</small></div>
     </section>
 
     <section id="stipend" class="panel stipend" hidden></section>
@@ -67,7 +77,7 @@
 
     <footer>
       <p><strong>Fictional credits only.</strong> Astra Vault uses play money. Credits can't be bought, sold or exchanged for anything real.</p>
-      <p>Slot art: Bryce de Bruyn's reference images. Fonts: Orbitron and Rajdhani (Google Fonts, SIL Open Font License). BTC-USD reference price: Coinbase public API.</p>
+      <p>Slot art: Bryce de Bruyn's reference images. Fonts: Orbitron and Rajdhani (Google Fonts, SIL Open Font License). BTC-USD reference price: Coinbase public API. 3D: Three.js (MIT); station based on "Space station scene HD" by 3DHaupt (Sketchfab), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>, modified.</p>
       <p><button id="reset" class="link">Reset save</button></p>
     </footer>
   </main>
@@ -80,6 +90,6 @@
   <div id="modal" class="modal" hidden><div class="box"><button class="close" aria-label="Close">✕</button><div class="body"></div></div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="ui.js?v=5"></script>
+  <script type="module" src="ui.js?v=6"></script>
 </body>
 </html>

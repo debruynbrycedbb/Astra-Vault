@@ -1,6 +1,6 @@
 // Station Bond view. Reads Game.state / Game.bondInfo(), acts through Game.act('deposit' | 'withdraw').
-import Game from './game.js?v=5';
-import { sfx } from './sound.js?v=5';
+import Game from './game.js?v=6';
+import { sfx } from './sound.js?v=6';
 
 const $ = (s, el = document) => el.querySelector(s);
 const fmt = (x) => Game.fmt(x);

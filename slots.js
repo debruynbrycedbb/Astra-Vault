@@ -2,8 +2,8 @@
 // the picture is the cabinet, the reel cells are cut from it as sprites, and the
 // number boxes and buttons sit exactly over the ones painted in the picture.
 // All coordinates are pixels of the 1920 x 1080 picture.
-import Game from './game.js?v=5';
-import { sfx } from './sound.js?v=5';
+import Game from './game.js?v=6';
+import { sfx } from './sound.js?v=6';
 
 export const ART = {
   galactic: {

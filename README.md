@@ -5,7 +5,8 @@ A luxury casino station in low Earth orbit, played in the browser with **fiction
 Stage 1: the station lobby, a saved wallet and two slot machines, **Galactic Reels** and **Deep Sea Reels: Big Catch**.
 Stage 2: the **Beer Machine** on the Bar Deck. Its timed Buzz makes spins win less often, but big wins more likely.
 Stage 3: the **Station Bond** on the Finance Deck. It pays tiered interest every 15 minutes of play.
-Stage 4 (this version): the **Amplified Market** on the Finance Deck: fictional long positions at 10×, 25× or 50× on the real BTC-USD price.
+3D station (this version): on desktop, **Enter the station (3D)** lets you walk the casino deck in first person and press E at a machine to play it.
+Stage 4: the **Amplified Market** on the Finance Deck: fictional long positions at 10×, 25× or 50× on the real BTC-USD price.
 
 ## Play locally
 ```bash
@@ -23,6 +24,8 @@ Push to `main`, then on GitHub go to Settings → Pages → Source "Deploy from 
 - `slots.js`: the slot machine view. Draws each machine over its reference picture.
 - `ui.js`: lobby, header, routing (`#galactic`, `#deepsea`, `#beer`), modals and the turning Earth background.
 - `market.js`: the Amplified Market screen (trade ticket, price chart, open positions, recent trades).
+- `station3d.js`: the first-person 3D station (Three.js 0.160.0 from jsDelivr). It loads only when you press Enter the station. It places the models at the station's markers and handles walking, collisions and the E prompts. It never changes game state.
+- `assets/models/`: station, slot cabinet, bond terminal, market desk and beer machine (GLB, made in Blender; about 3.5 MB in total).
 - `feed.js`: fetches the live BTC-USD price from Coinbase every 5 s and hands it to the rules.
 - `bond.js`: the Station Bond screen (vault, tier, deposits, rate table, withdraw confirmation).
 - `beer.js`: the Beer Machine screen, the drink confirmation and the Buzz chip in the header.
@@ -82,6 +85,15 @@ Payback in a sample this size swings by 1–2 points because big wins are rare.
 - No crew stipend while positions are open. Beer Buzz never affects the market.
 - If Coinbase can't be reached, only the market stops. The rest of the casino keeps running.
 
+## How the 3D station works
+- **Desktop only.** The lobby shows **Enter the station (3D) ▶** on screens wider than 760 px with a mouse. Phones keep the 2D lobby. Both share one wallet and save.
+- **Walking:** click to capture the mouse. WASD or the arrow keys move, the mouse looks, Shift runs, Esc frees the mouse. You start at the north door.
+- **Machines:** walk up to one and look at it, and a prompt appears. Press **E** to open that machine's 2D screen over the dimmed station. **◀ Station** or Esc goes back to where you stood.
+- **Layout:** 8 cabinets in a ring. The 4 nearest the entrance are playable (2 Galactic Reels, 2 Deep Sea); the other 4 are roped off as "coming soon" for future slot games. The Station Bond is east, the Amplified Market west and the Beer Machine south. All positions come from markers in `station.glb` (`CAB_01`–`08`, `TERM_*`, `SPAWN_Entrance`).
+- **Collisions:** the station mesh is split into 3 m tiles for fast raycasts. Walls, railings and windows stop you, and you can only step onto floor within 30 cm of the floor you're on. Machines block you with their bounding boxes.
+- **If 3D fails** (no WebGL, or the CDN unreachable), a toast says so and you stay in the 2D lobby.
+- Coming in 3D stage B: live screens (reels, bond balance, BTC chart, Buzz pints) and moving parts.
+
 ## Controls
 - Click **SPIN** or press <kbd>Space</kbd>. Press it again while the reels turn to stop them at once.
 - **BET − / +** change the total bet (5 to 5,000 CR). **MAX BET** picks the biggest bet your wallet covers.
@@ -102,6 +114,7 @@ All numbers are in `CONFIG` at the top of `game.js`.
 - `__astra.give(5000)` adds credits, and `__astra.force(grid)` sets the next spin's grid (`grid[col][row]` of symbol ids).
 - `__astra.bondSkip(15)` skips 15 minutes of bond play time, and `__astra.bondReady()` clears the withdrawal cooldown. `?speed=60` also makes the bond clock run 60× faster.
 - `?feed=off` turns off the live price, so `__astra.price(50000)` can set prices by hand. `__astra.staleFeed()` makes the price 31 s old (frozen).
+- `#station` opens the 3D station. `__ui.station.debug.teleport(x, z)`, `.look(x, z)` and `.free = true` (walk without mouse capture, for scripted tests; then add key codes to `.keys`).
 - `__ui.current` is the machine on screen (`press('spin')`, `press('auto')`).
 - Save key: `astra-vault-v1` in `localStorage`. **Reset save** is at the bottom of the lobby.
 - The game only changes while it's open: no offline earnings.
@@ -112,5 +125,8 @@ All numbers are in `CONFIG` at the top of `game.js`.
 ## Credits
 - Slot art: Bryce de Bruyn's reference images "Galactic Reels" and "Deep Sea Reels: Big Catch" (source [TBC]).
 - Fonts: [Orbitron](https://fonts.google.com/specimen/Orbitron) and [Rajdhani](https://fonts.google.com/specimen/Rajdhani), SIL Open Font License, from Google Fonts.
+- 3D station: based on "Space station scene HD (Final Version)" by **3DHaupt** on Sketchfab, licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (Attribution-NonCommercial). Modified: cut down to the casino hall, rescaled, re-textured and given placement markers in Blender. Because of this licence, Astra Vault must stay non-commercial while it uses the model.
+- Other 3D models: slot cabinet, bond terminal, market desk and beer machine made in Blender for this game.
+- [Three.js](https://threejs.org) 0.160.0, MIT License.
 - BTC-USD price data: Coinbase public exchange API. It's used only as a reference price for fictional positions.
 - Code, Earth background and sound effects: made for this game.

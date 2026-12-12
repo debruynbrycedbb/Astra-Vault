@@ -1,15 +1,17 @@
 // Lobby, header, modals and the Earth view. Reads Game.state, acts through Game.act().
-import Game from './game.js?v=5';
-import { getMachine, spriteStyle } from './slots.js?v=5';
-import { sfx } from './sound.js?v=5';
-import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=5';
-import { buildBond, renderBond, setBondUI } from './bond.js?v=5';
-import { buildMarket, renderMarket, setMarketUI } from './market.js?v=5';
-import { startFeed } from './feed.js?v=5';
+import Game from './game.js?v=6';
+import { getMachine, spriteStyle } from './slots.js?v=6';
+import { sfx } from './sound.js?v=6';
+import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=6';
+import { buildBond, renderBond, setBondUI } from './bond.js?v=6';
+import { buildMarket, renderMarket, setMarketUI } from './market.js?v=6';
+import { startFeed } from './feed.js?v=6';
 
 const $ = (s) => document.querySelector(s);
 const fmt = (x) => Game.fmt(x);
 let current = null; // machine on screen
+let from3d = false; // true while the player is in the 3D station (or a machine opened from it)
+let station = null; // the 3D station once loaded
 
 const ui = {
   modal(html) {
@@ -107,12 +109,20 @@ function show(route) {
   const beer = route === 'beer';
   const bond = route === 'bond';
   const market = route === 'market';
+  const in3d = route === 'station';
+  if (in3d) from3d = true;
+  else if (!id && !beer && !bond && !market) from3d = false;
+  document.body.classList.toggle('in-3d', from3d);
+  $('#world').hidden = !from3d;
+  $('#world').classList.toggle('dim', from3d && !in3d);
+  if (in3d) openStation3d(); else if (station) station.pause();
   $('#market').hidden = !market;
-  $('#lobby').hidden = !!id || beer || bond || market;
+  $('#lobby').hidden = !!id || beer || bond || market || in3d;
   $('#bond').hidden = !bond;
   $('#machine').hidden = !id;
   $('#beer').hidden = !beer;
-  $('#back').hidden = !id && !beer && !bond && !market;
+  $('#back').hidden = !id && !beer && !bond && !market && !in3d;
+  $('#back').textContent = from3d && !in3d ? '◀ Station' : '◀ Lobby';
   document.body.classList.toggle('in-machine', !!id);
   if (market) {
     if (!$('#market').firstChild) buildMarket($('#market'));
@@ -135,7 +145,7 @@ function show(route) {
     current.render();
     current.fit();
     requestAnimationFrame(() => current && current.fit());
-  } else if (!beer && !bond && !market) {
+  } else if (!beer && !bond && !market && !in3d) {
     renderLobby();
     scrollTo(0, 0);
   }
@@ -149,14 +159,43 @@ document.addEventListener('click', (e) => {
   const go = e.target.closest('[data-go]');
   if (go) { sfx.click(); location.hash = go.dataset.go; }
 });
-$('#back').onclick = () => { sfx.click(); location.hash = ''; };
+$('#back').onclick = () => { sfx.click(); location.hash = from3d && location.hash !== '#station' ? 'station' : ''; };
+
+// ---------------------------------------------------------------- 3D station
+// Loaded only when asked for; the 2D game never depends on it.
+let loading3d = false;
+async function openStation3d() {
+  if (station) { station.resume(); return; }
+  if (loading3d) return;
+  loading3d = true;
+  const load = $('#world-load');
+  load.hidden = false;
+  load.textContent = 'Docking with Astra Vault… 0%';
+  try {
+    const m = await import('./station3d.js?v=6');
+    station = await m.openStation($('#world'), {
+      onUse: (route) => { sfx.click(); location.hash = route; },
+      onProgress: (f) => { load.textContent = `Docking with Astra Vault… ${Math.round(f * 100)}%`; },
+    });
+    load.hidden = true;
+    if (location.hash !== '#station') station.pause();
+  } catch (e) {
+    console.error(e);
+    load.hidden = true;
+    ui.toast('The 3D station could not load on this device. The 2D lobby still works.');
+    location.hash = '';
+  } finally { loading3d = false; }
+}
 $('#mute').onclick = () => { Game.act('mute'); renderHeader(); };
 $('#reset').onclick = () => {
   if (confirm('Reset your Astra Vault save? Your wallet goes back to 10,000 CR and all stats and jackpots restart.')) { Game.act('reset'); location.hash = ''; show(''); }
 };
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('.close')) ui.closeModal(); });
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') ui.closeModal();
+  if (e.key === 'Escape') {
+    if (!$('#modal').hidden) ui.closeModal();
+    else if (from3d && location.hash !== '#station') location.hash = 'station';
+  }
   if (e.code === 'Space' && current && $('#modal').hidden) { e.preventDefault(); current.press('spin'); }
 });
 
@@ -214,7 +253,7 @@ function resizeSky() {
 let skyFrame = 0;
 function drawSky(t) {
   // Earth turns slowly, so every other frame is enough; skipped entirely while a machine is open.
-  if (document.body.classList.contains('in-machine') || (skyFrame++ % 2)) { requestAnimationFrame(drawSky); return; }
+  if (document.body.classList.contains('in-machine') || document.body.classList.contains('in-3d') || (skyFrame++ % 2)) { requestAnimationFrame(drawSky); return; }
   g.fillStyle = '#03040c'; g.fillRect(0, 0, W, H);
   const neb = g.createRadialGradient(W * 0.8, H * 0.15, 0, W * 0.8, H * 0.15, W * 0.6);
   neb.addColorStop(0, 'rgba(120,60,200,.22)'); neb.addColorStop(1, 'rgba(0,0,0,0)');
@@ -243,4 +282,4 @@ try { requestAnimationFrame(drawSky); } catch (e) { /* the game still plays with
 
 // ---------------------------------------------------------------- start
 show(location.hash.slice(1));
-window.__ui = { ui, show, spriteStyle, get current() { return current; } };
+window.__ui = { ui, show, spriteStyle, get current() { return current; }, get station() { return station; } };
