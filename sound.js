@@ -1,5 +1,5 @@
 // Small synthesized sound effects (no audio files). Respects Game.state.muted.
-import Game from './game.js?v=1';
+import Game from './game.js?v=3';
 
 let ctx = null;
 function ac() {
@@ -32,6 +32,10 @@ export const sfx = {
   },
   jackpot: () => {
     [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.3, { type: 'square', vol: 0.06, at: i * 0.12 }));
+  },
+  drink: () => {
+    tone(1800, 0.12, { type: 'sawtooth', vol: 0.03, slide: -1500 });
+    [196, 175, 196].forEach((f, i) => tone(f, 0.12, { type: 'sine', vol: 0.12, at: 0.18 + i * 0.16, slide: -40 }));
   },
   error: () => tone(140, 0.18, { type: 'square', vol: 0.05 }),
 };

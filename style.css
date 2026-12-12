@@ -50,13 +50,15 @@ body.in-machine { background: #000; overflow: hidden; }
 .stat b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .deck { font-family: var(--head); font-size: 0.95rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--cyan); margin: 34px 0 12px; }
 .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-.cards.locked { grid-template-columns: repeat(4, 1fr); }
+.cards.locked { grid-template-columns: repeat(3, 1fr); }
+.cards.one { grid-template-columns: 1fr; }
 .card { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; backdrop-filter: blur(6px); }
 .card h3 { font-family: var(--head); font-size: 1.05rem; margin: 10px 0 4px; letter-spacing: 0.05em; }
 .card p { margin: 0; color: #b8c7e2; }
 .machine-card { transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
 .machine-card:hover { transform: translateY(-3px); border-color: var(--cyan); box-shadow: 0 10px 40px rgba(80, 180, 255, 0.25); }
 .thumb { aspect-ratio: 1920 / 135; border-radius: 10px; background-size: 100% auto; background-position: center 0; }
+.thumb-deepsea { background-size: 240% auto; background-position: 50% 3%; }
 .jp-row { display: flex; gap: 6px; align-items: baseline; margin-top: 10px; font-size: 0.9rem; flex-wrap: wrap; }
 .jp-row span { color: var(--muted); text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.1em; }
 .jp-row b { color: var(--gold); margin-right: 10px; font-variant-numeric: tabular-nums; }
@@ -116,6 +118,69 @@ footer strong { color: var(--text); }
 .banner.jackpot { border-color: var(--cyan); box-shadow: 0 0 120px rgba(90, 240, 255, 0.8); }
 @keyframes pop { from { transform: translate(-50%, -55%) scale(0.6); opacity: 0; } }
 
+/* Buzz chip in the header */
+.buzz { display: flex; align-items: center; gap: 8px; border-color: #ffb547; background: linear-gradient(90deg, rgba(120, 70, 0, 0.85), rgba(70, 30, 0, 0.85)); color: #ffe2a8; box-shadow: 0 0 18px rgba(255, 170, 60, 0.55); animation: buzzglow 1.6s ease-in-out infinite; }
+.buzz .mug { font-weight: 800; font-size: 1.05rem; }
+.buzz .fx { font-size: 0.85rem; color: #ffd27a; }
+.buzz .tm { font-variant-numeric: tabular-nums; font-weight: 700; background: rgba(0, 0, 0, 0.35); padding: 1px 6px; border-radius: 6px; }
+@keyframes buzzglow { 50% { box-shadow: 0 0 6px rgba(255, 170, 60, 0.3); } }
+
+/* lobby beer card */
+.beer-card { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; border-color: rgba(255, 181, 71, 0.4); }
+.beer-card .ico { font-size: 2.6rem; }
+.beer-card h3 { margin-top: 0; }
+.beer-card:hover { border-color: #ffb547; box-shadow: 0 10px 40px rgba(255, 170, 60, 0.2); }
+.beer-card .play { background: linear-gradient(90deg, #ffd27a, #ff9d2e); }
+.beer-card-state { margin-top: 6px; color: var(--muted); }
+.beer-card-state b { color: var(--gold); }
+.beer-card-state b.on { color: #ffb547; }
+
+/* Beer Machine screen */
+#beer { max-width: 1120px; margin: 0 auto; padding: 24px 18px 60px; }
+.beer-wrap { display: grid; grid-template-columns: 340px 1fr; gap: 22px; align-items: start; }
+.vend { border-radius: 22px; padding: 16px; background: linear-gradient(180deg, #2a1640, #120a24); border: 3px solid #ffb547; box-shadow: 0 0 40px rgba(255, 170, 60, 0.35), inset 0 0 30px rgba(255, 140, 40, 0.15); }
+.vend-top { text-align: center; font-family: var(--head); letter-spacing: 0.2em; padding: 6px 0 12px; }
+.vend-top span { display: block; font-size: 0.8rem; color: #ffd27a; }
+.vend-top b { font-size: 2rem; background: linear-gradient(180deg, #fff1c9, #ffb547 60%, #d06a10); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 10px rgba(255, 170, 60, 0.7)); }
+.vend-window { position: relative; display: flex; justify-content: space-around; padding: 24px 10px 18px; border-radius: 14px; background: radial-gradient(ellipse at 50% 0%, rgba(140, 220, 255, 0.25), rgba(10, 20, 40, 0.95) 70%); border: 2px solid rgba(140, 220, 255, 0.35); overflow: hidden; }
+.vend-glass { position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 35%); pointer-events: none; }
+.can { position: relative; width: 72px; height: 128px; border-radius: 14px 14px 10px 10px; text-align: center; padding-top: 34px; font-family: var(--head); font-size: 0.62rem; line-height: 1.4; color: #1c1100;
+  background: linear-gradient(90deg, #b8761c 0%, #ffd27a 30%, #fff3d0 45%, #ffc04a 60%, #a8640f 100%); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5); animation: float 4s ease-in-out infinite; }
+.can.c1 { animation-delay: -1.3s; } .can.c2 { animation-delay: -2.6s; }
+.can i { position: absolute; left: 8px; right: 8px; top: 6px; height: 10px; border-radius: 6px; background: linear-gradient(180deg, #e8e8f0, #8a8a9a); }
+.can span, .can b { display: block; }
+.can b { font-size: 0.85rem; }
+.can em { display: block; margin-top: 10px; font-style: normal; font-size: 0.5rem; background: #1c1100; color: #ffd27a; padding: 2px 0; }
+@keyframes float { 50% { transform: translateY(-8px) rotate(2deg); } }
+.vend-panel { margin-top: 14px; text-align: center; }
+.vend-price span { display: block; color: var(--muted); text-transform: uppercase; letter-spacing: 0.15em; font-size: 0.75rem; }
+.vend-price b { font-size: 1.8rem; color: #ffd27a; font-variant-numeric: tabular-nums; }
+.vend-price small { display: block; color: var(--muted); }
+.vend-btn { margin-top: 12px; width: 100%; padding: 14px; border: 0; border-radius: 12px; font-family: var(--head); font-weight: 800; letter-spacing: 0.15em; font-size: 1.1rem; color: #2a1400;
+  background: linear-gradient(180deg, #ffe08a, #ff9d2e); box-shadow: 0 0 24px rgba(255, 170, 60, 0.6); }
+.vend-btn:hover:not(:disabled) { filter: brightness(1.1); }
+.vend-btn:disabled { background: #3a3046; color: #a99bb8; box-shadow: none; cursor: not-allowed; font-size: 0.95rem; }
+.vend-limit { margin-top: 10px; color: #cbb8e0; }
+.vend-limit b { color: #ffd27a; }
+.beer-info h2 { font-family: var(--head); font-size: 1.1rem; color: #ffb547; margin: 0 0 10px; }
+.beer-info h3 { font-family: var(--head); font-size: 0.85rem; letter-spacing: 0.1em; color: var(--cyan); margin: 22px 0 8px; }
+.beer-level b { display: block; font-size: 1.8rem; font-family: var(--head); color: #ffd27a; }
+.beer-level span { color: #d9c7f0; }
+.beer-timers { display: flex; gap: 14px; margin-top: 14px; }
+.glass { position: relative; width: 70px; height: 92px; border: 2px solid rgba(255, 255, 255, 0.35); border-top: 0; border-radius: 0 0 14px 14px; overflow: hidden; background: rgba(255, 255, 255, 0.04); }
+.glass .fill { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, #fff7e0 0 8px, #ffc04a 8px, #d98a14); transition: height 1s linear; }
+.glass span { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; }
+.glass:not(.on) span { color: var(--muted); }
+.odds { width: 100%; border-collapse: collapse; }
+.odds th, .odds td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(120, 200, 255, 0.12); vertical-align: top; }
+.odds th { color: var(--muted); font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.odds td div { white-space: nowrap; }
+.odds b.down { color: #ff8a7a; }
+.odds b.up { color: #8dffb0; }
+.beer-rules li { margin-bottom: 6px; color: #cfdcf2; }
+.warn { color: #ffd27a; }
+.modal-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+
 /* mobile controls under the cabinet */
 .mbar { display: none; width: 100%; padding: 8px 10px 12px; background: rgba(5, 10, 25, 0.95); border-top: 1px solid var(--line); }
 .mstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; margin-bottom: 8px; }
@@ -153,11 +218,21 @@ kbd { background: #1b2850; border-radius: 4px; padding: 1px 6px; }
   #top { gap: 8px; padding: 8px 10px; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .cards, .cards.locked { grid-template-columns: 1fr; }
+  .beer-wrap { grid-template-columns: 1fr; }
+  .beer-card { grid-template-columns: auto 1fr; }
+  .beer-card .play { grid-column: span 2; justify-self: start; }
+  .buzz .fx { display: none; }
+  .odds td div { white-space: normal; }
+  #beer { padding: 14px 12px 40px; }
   .mbar { display: block; }
   #machine { justify-content: flex-start; min-height: 0; }
   .hero { padding: 20px 0 10px; }
 }
 @media (max-width: 420px) {
+  body:has(#back:not([hidden])) .brand { display: none; }
+  #back { margin-right: auto; }
+  .buzz { gap: 5px; padding: 6px 8px; white-space: nowrap; }
+  .buzz .mug { font-size: 0.95rem; }
   .logo { font-size: 0.8rem; letter-spacing: 0.06em; }
   .mbtns { grid-template-columns: repeat(4, 1fr); }
   .mbtns .mspin { grid-column: span 4; order: -1; padding: 14px 0; font-size: 1.1rem; }

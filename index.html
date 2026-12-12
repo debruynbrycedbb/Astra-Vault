@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
@@ -16,6 +16,7 @@
   <header id="top">
     <button id="back" class="chip" hidden>◀ Lobby</button>
     <div class="brand"><span class="logo">ASTRA VAULT</span><span class="tag">Orbital Casino</span></div>
+    <button id="buzz" class="chip buzz" data-go="beer" hidden></button>
     <div class="wallet"><span class="lbl">Wallet</span><span id="wallet">0.00</span><span class="cr">CR</span></div>
     <button id="mute" class="chip" title="Sound on/off">🔊</button>
   </header>
@@ -33,9 +34,17 @@
     <h2 class="deck">Gaming Deck · Slot Lounge</h2>
     <section class="cards" id="machines"></section>
 
+    <h2 class="deck">Bar Deck</h2>
+    <section class="cards one">
+      <button class="card beer-card" data-go="beer">
+        <div class="ico">🍺</div>
+        <div><h3>Beer Machine</h3><p>A Zero-G Lager gives a 5-minute Buzz: bigger line wins, but more losing spins. Optional, and up to 3 beers per 30 minutes.</p><div id="beer-card-state" class="beer-card-state"></div></div>
+        <div class="play">VISIT ▶</div>
+      </button>
+    </section>
+
     <h2 class="deck">Coming aboard</h2>
     <section class="cards locked">
-      <div class="card lock"><div class="ico">🍺</div><h3>Beer Machine</h3><p>Timed Buzz boosts for casino games. Bigger wins, more losses. Stage 2.</p></div>
       <div class="card lock"><div class="ico">🏦</div><h3>Station Bond</h3><p>Tiered interest from 2.5% to 10% every 15 minutes. Stage 3.</p></div>
       <div class="card lock"><div class="ico">📈</div><h3>Amplified Market</h3><p>Fictional positions on a live BTC reference price, up to 50×. Stage 4.</p></div>
       <div class="card lock"><div class="ico">🛰️</div><h3>Upper Decks</h3><p>Reputation unlocks new rooms, games and station events. Stage 5.</p></div>
@@ -52,10 +61,11 @@
   </main>
 
   <main id="machine" class="screen" hidden></main>
+  <main id="beer" class="screen" hidden></main>
 
   <div id="modal" class="modal" hidden><div class="box"><button class="close" aria-label="Close">✕</button><div class="body"></div></div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="ui.js?v=1"></script>
+  <script type="module" src="ui.js?v=3"></script>
 </body>
 </html>

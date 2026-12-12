@@ -2,8 +2,8 @@
 // the picture is the cabinet, the reel cells are cut from it as sprites, and the
 // number boxes and buttons sit exactly over the ones painted in the picture.
 // All coordinates are pixels of the 1920 x 1080 picture.
-import Game from './game.js?v=1';
-import { sfx } from './sound.js?v=1';
+import Game from './game.js?v=3';
+import { sfx } from './sound.js?v=3';
 
 export const ART = {
   galactic: {
@@ -302,13 +302,14 @@ class Machine {
     const svg = $('.paylines', this.el);
     const info = $('.lineinfo', this.el);
     const colors = this.art.lineColors;
+    const buzz = this.result && this.result.buzz ? ` · Buzz ×${this.result.buzz}` : '';
     this.el.classList.add('has-win');
     const drawAll = () => {
       svg.innerHTML = wins.map((w, i) => `<polyline points="${this.linePath(Game.LINES[this.id][w.line])}" stroke="${colors[i % colors.length]}" />`).join('');
       this.el.querySelectorAll('.cell').forEach((n) => n.classList.remove('hit'));
       wins.forEach((w) => w.cells.forEach((r, c) => this.cellAt(c, r)?.classList.add('hit')));
       info.hidden = false;
-      info.textContent = `${wins.length} winning line${wins.length > 1 ? 's' : ''} · ${fmt(wins.reduce((t, w) => t + w.win, 0))} CR`;
+      info.textContent = `${wins.length} winning line${wins.length > 1 ? 's' : ''} · ${fmt(wins.reduce((t, w) => t + w.win, 0))} CR${buzz}`;
     };
     drawAll();
     let i = -1;
@@ -320,7 +321,7 @@ class Machine {
       svg.innerHTML = `<polyline points="${this.linePath(Game.LINES[this.id][w.line])}" stroke="${colors[i % colors.length]}" />`;
       this.el.querySelectorAll('.cell').forEach((n) => n.classList.remove('hit'));
       w.cells.forEach((r, c) => this.cellAt(c, r)?.classList.add('hit'));
-      info.textContent = `Line ${w.line + 1} · ${w.count} × ${this.cfg.symbols[w.sym].name} · ${fmt(w.win)} CR`;
+      info.textContent = `Line ${w.line + 1} · ${w.count} × ${this.cfg.symbols[w.sym].name} · ${fmt(w.win)} CR${buzz}`;
     }, 1400 / Math.min(Game.SPEED, 4));
   }
 
@@ -380,7 +381,9 @@ class Machine {
       const p = s.pays.map((x) => fmt(x * this.cfg.payScale * lineBet));
       return `<tr><td><div class="pt-sym" style="${spriteStyle(this.id, id, 84, 84 * this.geom().pitch / ((this.art.cols[0][1] - this.art.cols[0][0])))}"></div></td><td>${s.name}${id === this.cfg.wild ? '<small>Replaces every symbol. Reels 2, 3 and 4 only.</small>' : ''}</td><td>${p[0]}</td><td>${p[1]}</td><td>${p[2]}</td></tr>`;
     }).join('');
-    return `<h2>${this.cfg.name}: paytable</h2>
+    const bz = Game.beerInfo().level, o = Game.odds(this.id, bz);
+    const buzzNote = bz ? `<p class="warn"><b>Buzz ×${bz} active.</b> Pays are unchanged, but right now ${(o.hitRate * 100).toFixed(1)}% of spins win (normally ${(this.cfg.baseHitRate * 100).toFixed(1)}%) and ${(o.bigRate * 100).toFixed(1)}% win ${Game.CONFIG.bigWinX}× the bet or more (normally ${(this.cfg.bigRate * 100).toFixed(1)}%).</p>` : '';
+    return `<h2>${this.cfg.name}: paytable</h2>${buzzNote}
       <p>Wins in credits at your current bet of <b>${fmtBet(bet)} CR</b> (${fmt(lineBet)} per line). Matching symbols must start on reel 1 and run left to right along one of the ${Game.CONFIG.lines} lines.</p>
       <table class="pt"><thead><tr><th></th><th>Symbol</th><th>3×</th><th>4×</th><th>5×</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
@@ -396,7 +399,8 @@ class Machine {
         <li>A line pays when 3, 4 or 5 matching symbols run from the leftmost reel. Only the best win on each line pays; wins on different lines add up.</li>
         <li><b>Wild</b> stands in for any symbol and lands on reels 2, 3 and 4 only. There are no scatters or bonus rounds.</li>
         <li><b>Jackpots:</b> 1% of every bet grows this machine's Mini, Major and Grand. Each spin has a small chance to win one, and the chance grows with your bet (Mini about 1 in ${Math.round(1 / (jp.chancePerCredit.mini * Game.state.bets[this.id])).toLocaleString('en-US')} spins at your current bet). A won jackpot restarts at ${fmt(jp.seed.mini)} / ${fmt(jp.seed.major)} / ${fmt(jp.seed.grand)} CR.</li>
-        <li>Expected payback over a very long run: about 96% of what you bet (about 94% from lines, 2% from jackpots). Short sessions swing a lot either way.</li>
+        <li><b>Beer Buzz</b> (Bar Deck): each active beer makes a spin ${Math.round(Game.CONFIG.beer.hitDrop * 100)} percentage points less likely to win (normally about ${Math.round(this.cfg.baseHitRate * 100)}% of spins win here), while big wins of ${Game.CONFIG.bigWinX}× the bet or more get ×${Game.CONFIG.beer.bigBoost.slice(1).join(' / ×')} as likely for 1 / 2 / 3 beers. The pay for each line stays the same. Jackpot chances don't change. The Beer Machine shows the exact odds before every drink.</li>
+        <li>Expected payback over a very long run, with no Buzz: about 96% of what you bet (about 94% from lines, 2% from jackpots). Short sessions swing a lot either way.</li>
         <li>Keys: <kbd>Space</kbd> spins, and pressing it again while the reels turn stops them at once. Auto spin keeps going until you stop it or the bet is more than your wallet.</li>
         <li>Fictional station credits only. Nothing here is real money.</li>
       </ul>

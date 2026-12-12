@@ -2,7 +2,8 @@
 
 A luxury casino station in low Earth orbit, played in the browser with **fictional station credits only**. Credits can't be bought, sold or exchanged for anything real.
 
-Stage 1 (this version): the station lobby, a saved wallet and two slot machines, **Galactic Reels** and **Deep Sea Reels: Big Catch**.
+Stage 1: the station lobby, a saved wallet and two slot machines, **Galactic Reels** and **Deep Sea Reels: Big Catch**.
+Stage 2 (this version): the **Beer Machine** on the Bar Deck. Its timed Buzz makes spins win less often, but big wins more likely.
 
 ## Play locally
 ```bash
@@ -18,7 +19,8 @@ Push to `main`, then on GitHub go to Settings → Pages → Source "Deploy from 
 - `style.css`: all styling.
 - `game.js`: **the rules and state**. Config block at the top (credits, bets, paytables, symbol weights, jackpots, stipend), slot maths, saving and `Game.act()`.
 - `slots.js`: the slot machine view. Draws each machine over its reference picture.
-- `ui.js`: lobby, header, routing (`#galactic`, `#deepsea`), modals and the turning Earth background.
+- `ui.js`: lobby, header, routing (`#galactic`, `#deepsea`, `#beer`), modals and the turning Earth background.
+- `beer.js`: the Beer Machine screen, the drink confirmation and the Buzz chip in the header.
 - `sound.js`: small synthesized sound effects (no audio files).
 - `assets/img/`: the two reference pictures, resized to 1920 × 1080.
 
@@ -30,12 +32,31 @@ Push to `main`, then on GitHub go to Settings → Pages → Source "Deploy from 
 - **Safety net:** with less than 5 CR left, the lobby offers a 1,000 CR crew stipend, once an hour.
 - **The art:** each machine's reference picture is the cabinet. The reel symbols are cut from the same picture as sprites, and the number boxes and buttons sit exactly over the painted ones. Positions are in pixels of the 1920 × 1080 picture (`ART` in `slots.js`).
 
+## How the Beer Machine works
+- A **Zero-G Lager** costs 2% of your wallet (at least 50 CR) and gives a **5-minute Buzz** on its own timer.
+- **Fewer wins, bigger ones.** Per active beer, a spin is **7 percentage points less likely to win**, but **big wins (10× the bet or more) become more likely**: ×1.55, ×2.1 and ×2.65 for 1, 2 and 3 beers. The small wins are what you give up. Line pays themselves don't change.
+- **At most 3 beers in any rolling 30 minutes.** At the limit, the machine shows the time the next beer becomes available.
+- How it works inside a spin: with Buzz, the outcome type (loss, small win or big win) is picked first with the Buzz odds. Then reel results are drawn until one of that type lands, so every pay still comes from a real reel result. Jackpot chances don't change.
+- `bigBoost` (in `CONFIG.beer`) is set so payback dips only a little per beer, which leaves the beer's price as its real cost. The odds for both machines show on the machine screen and again before each drink. Measured over 150,000 spins per level (predicted values in brackets):
+
+| Buzz | Galactic: any win | Galactic: big win | Galactic payback | Deep Sea: any win | Deep Sea: big win | Deep Sea payback |
+|---|---|---|---|---|---|---|
+| none | 30.8% (30.9) | 1.7% (1.8) | 94% (96) | 28.7% (28.6) | 1.8% (1.8) | 97% (96) |
+| ×1 | 24.0% (23.9) | 2.8% (2.8) | 95% (95) | 21.7% (21.6) | 2.8% (2.8) | 94% (95) |
+| ×2 | 17.1% (16.9) | 3.9% (3.8) | 96% (95) | 14.6% (14.6) | 3.8% (3.8) | 92% (93) |
+| ×3 | 9.9% (9.9) | 4.8% (4.8) | 93% (95) | 7.6% (7.6) | 4.8% (4.8) | 91% (92) |
+
+Payback in a sample this size swings by 1–2 points because big wins are rare.
+- To tune: `hitDrop` sets how much win chance each beer costs, and `bigBoost` sets how much more likely big wins become. If you change pays or symbol weights, re-measure `baseHitRate`, `bigRate`, `bigMean` and `smallMean` for each slot.
+- Buzz timers use real time, so a Buzz keeps running down while the game is closed. Buzz never affects the Station Bond or the Amplified Market.
+
 ## Controls
 - Click **SPIN** or press <kbd>Space</kbd>. Press it again while the reels turn to stop them at once.
 - **BET − / +** change the total bet (5 to 5,000 CR). **MAX BET** picks the biggest bet your wallet covers.
 - **AUTO SPIN** keeps spinning until you press it again or the bet is more than your wallet.
 - **PAYTABLE** shows each win in credits at your bet. **INFO** has the rules and all 50 lines.
 - On phones, a control bar under the machine has the same buttons.
+- **Beer Machine:** lobby → Bar Deck → Visit, then **DRINK** and confirm. While a Buzz is active, the amber chip in the header shows the level and the time left; tap it to open the machine.
 
 ## Balancing tips
 All numbers are in `CONFIG` at the top of `game.js`.
@@ -45,13 +66,13 @@ All numbers are in `CONFIG` at the top of `game.js`.
 
 ## Testing and debug hooks
 - `?speed=20` speeds up all animations.
+- `__astra.drinksAgo([1, 4, 26])` sets beers as drunk 1, 4 and 26 minutes ago (Buzz ×2, limit reached). `Game.simulate('galactic', 100000, 50, 2)` simulates at Buzz ×2 (keep each run to ~150,000 spins or the browser stalls), and `Game.odds('deepsea', 1)` gives the predicted odds.
 - `__astra.give(5000)` adds credits, and `__astra.force(grid)` sets the next spin's grid (`grid[col][row]` of symbol ids).
 - `__ui.current` is the machine on screen (`press('spin')`, `press('auto')`).
 - Save key: `astra-vault-v1` in `localStorage`. **Reset save** is at the bottom of the lobby.
 - The game only changes while it's open: no offline earnings.
 
 ## Coming next
-2. Beer Machine (timed Buzz: +25% wins, +10 points loss chance per beer, max 3 per 30 min).
 3. Station Bond (tiered interest every 15 minutes, one withdrawal an hour).
 4. Amplified Market (fictional leveraged positions on a live BTC price).
 5. Reputation, unlocks and station events.

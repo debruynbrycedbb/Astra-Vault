@@ -1,7 +1,8 @@
 // Lobby, header, modals and the Earth view. Reads Game.state, acts through Game.act().
-import Game from './game.js?v=1';
-import { getMachine, spriteStyle } from './slots.js?v=1';
-import { sfx } from './sound.js?v=1';
+import Game from './game.js?v=3';
+import { getMachine, spriteStyle } from './slots.js?v=3';
+import { sfx } from './sound.js?v=3';
+import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=3';
 
 const $ = (s) => document.querySelector(s);
 const fmt = (x) => Game.fmt(x);
@@ -21,7 +22,7 @@ const ui = {
     clearTimeout(ui._toast);
     ui._toast = setTimeout(() => { t.hidden = true; }, 3200);
   },
-  refresh() { renderHeader(); if (!$('#lobby').hidden) renderLobby(); },
+  refresh() { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); },
 };
 
 // ---------------------------------------------------------------- header
@@ -29,6 +30,7 @@ function renderHeader() {
   const shown = current && current.shownWallet != null ? current.shownWallet : Game.state.wallet;
   $('#wallet').textContent = fmt(shown);
   $('#mute').textContent = Game.state.muted ? '🔇' : '🔊';
+  renderBuzzChip($('#buzz'));
 }
 
 // ---------------------------------------------------------------- lobby
@@ -47,7 +49,7 @@ function renderLobby() {
 
   const cards = Object.entries(Game.CONFIG.slots).map(([id, s]) => `
     <button class="card machine-card" data-go="${id}">
-      <div class="thumb" style="background-image:url('${id === 'galactic' ? 'assets/img/galactic-reels.jpg?v=1' : 'assets/img/deep-sea-reels.jpg?v=1'}')"></div>
+      <div class="thumb thumb-${id}" style="background-image:url('${id === 'galactic' ? 'assets/img/galactic-reels.jpg?v=1' : 'assets/img/deep-sea-reels.jpg?v=1'}')"></div>
       <h3>${s.name}</h3>
       <p>${MACHINE_BLURB[id]}</p>
       <div class="jp-row"><span>Grand</span><b>${fmt(st.jackpots[id].grand)}</b><span>Major</span><b>${fmt(st.jackpots[id].major)}</b></div>
@@ -69,6 +71,11 @@ function renderLobby() {
     if (b) b.onclick = () => { const r = Game.act('stipend'); if (!r.ok) ui.toast(r.reason); sfx.win(); ui.refresh(); };
   }
 
+  const bi = Game.beerInfo();
+  $('#beer-card-state').innerHTML = bi.level
+    ? `<b class="on">Buzz ×${bi.level} active</b> · wears off in ${Game.clock(bi.timers[0])}`
+    : bi.atLimit ? `Limit reached · next beer in ${Game.clock(bi.waitMs)}` : `Next beer: <b>${fmt(bi.price)} CR</b> · ${bi.inWindow}/${Game.CONFIG.beer.maxPerWindow} in the last 30 min`;
+
   const feed = st.feed.slice(0, 12).map((f) => `<div class="row ${f.kind || ''}"><time>${new Date(f.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time><span>${escapeHTML(f.text)}</span></div>`).join('');
   if ($('#feed').dataset.sig !== feed) { $('#feed').innerHTML = feed; $('#feed').dataset.sig = feed; }
 }
@@ -84,17 +91,24 @@ function show(route) {
   if (current) { current.stop(); current.el.remove(); current = null; }
   ui.closeModal();
   const id = Game.CONFIG.slots[route] ? route : null;
-  $('#lobby').hidden = !!id;
+  const beer = route === 'beer';
+  $('#lobby').hidden = !!id || beer;
   $('#machine').hidden = !id;
-  $('#back').hidden = !id;
+  $('#beer').hidden = !beer;
+  $('#back').hidden = !id && !beer;
   document.body.classList.toggle('in-machine', !!id);
+  if (beer) {
+    if (!$('#beer').firstChild) buildBeer($('#beer'));
+    renderBeer($('#beer'));
+    scrollTo(0, 0);
+  }
   if (id) {
     current = getMachine(id, ui);
     $('#machine').appendChild(current.el);
     current.render();
     current.fit();
     requestAnimationFrame(() => current && current.fit());
-  } else {
+  } else if (!beer) {
     renderLobby();
     scrollTo(0, 0);
   }
@@ -120,7 +134,8 @@ addEventListener('keydown', (e) => {
 });
 
 Game.on(() => renderHeader());
-setInterval(() => { renderHeader(); if (!$('#lobby').hidden) renderLobby(); }, 1000);
+setInterval(() => { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); }, 1000);
+setBeerUI(ui);
 
 // ---------------------------------------------------------------- Earth view
 // A procedural Earth turning below the station, drawn on a 2D canvas.

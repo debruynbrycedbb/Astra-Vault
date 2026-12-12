@@ -12,6 +12,18 @@ const CONFIG = {
   defaultBet: 25,
   lines: 50, // fixed paylines per slot, read left to right, 3+ in a row
   stipend: { amount: 1000, cooldownMs: 60 * 60 * 1000, below: 5 }, // safety net when broke
+  // Beer Machine (stage 2). Buzz affects casino games only, never the bond or the market.
+  beer: {
+    name: 'Zero-G Lager',
+    buzzMs: 5 * 60 * 1000, // each beer's Buzz lasts 5 minutes, on its own timer
+    maxPerWindow: 3, windowMs: 30 * 60 * 1000, // at most 3 beers per rolling 30 minutes
+    // Buzz trades win chance for big wins: each beer takes hitDrop off the chance a
+    // spin wins, while big wins (bigWinX or more) become bigBoost[level] times as likely.
+    // bigBoost is set so payback dips only slightly per beer (see README).
+    hitDrop: 0.07,
+    bigBoost: [1, 1.55, 2.1, 2.65],
+    pricePct: 0.02, minPrice: 50, // price follows the wallet: 2%, at least 50 CR
+  },
   bigWinX: 10, // a win of 10x the bet or more is a "big win"
   logWinX: 25, // wins of 25x the bet or more go in the station log
   jackpot: {
@@ -28,6 +40,8 @@ const CONFIG = {
       theme: 'space',
       cols: 5, rows: 4,
       payScale: 10, // multiplies every pay below; tuned for ~94.5% base payback (see README)
+      // Measured with no Buzz (600k-2M spins); used for Buzz odds. Win sizes are in multiples of the bet.
+      baseHitRate: 0.3088, baseLineRTP: 0.940, bigRate: 0.0182, bigMean: 17.04, smallMean: 2.168,
       wild: 'wild', wildReels: [1, 2, 3], // wilds land on reels 2-4 only
       // pays: line-bet multiples for 3, 4, 5 in a row. w: weight on every reel.
       symbols: {
@@ -52,6 +66,7 @@ const CONFIG = {
       theme: 'sea',
       cols: 5, rows: 3,
       payScale: 8.8, // tuned for ~94.5% base payback
+      baseHitRate: 0.2859, baseLineRTP: 0.945, bigRate: 0.0181, bigMean: 17.47, smallMean: 2.348,
       wild: 'wild', wildReels: [1, 2, 3],
       symbols: {
         wild:     { name: 'Golden Lure Wild', pays: [10, 50, 250], w: 6 },
@@ -158,7 +173,8 @@ function freshState() {
   const st = {
     v: 1,
     wallet: CONFIG.startCredits,
-    stats: { spins: 0, wagered: 0, won: 0, biggestWin: 0, jackpots: 0 },
+    stats: { spins: 0, wagered: 0, won: 0, biggestWin: 0, jackpots: 0, beers: 0, beerSpend: 0 },
+    drinks: [], // times beers were drunk (ms), kept for the rolling 30-minute window
     bets: {},
     grids: {},
     jackpots: freshJackpots(),
@@ -179,6 +195,7 @@ function load() {
     // Merge so that new fields added in later versions get their defaults.
     Object.assign(st, saved);
     st.stats = { ...freshState().stats, ...saved.stats };
+    if (!Array.isArray(st.drinks)) st.drinks = [];
     for (const id in CONFIG.slots) {
       if (!CONFIG.bets.includes(st.bets[id])) st.bets[id] = CONFIG.defaultBet;
       st.jackpots[id] = { ...CONFIG.jackpot.seed, ...(saved.jackpots || {})[id] };
@@ -223,9 +240,11 @@ const actions = {
     const jp = state.jackpots[slotId];
     for (const k in CONFIG.jackpot.split) jp[k] = round2(jp[k] + bet * CONFIG.jackpot.share * CONFIG.jackpot.split[k]);
 
-    const grid = forced.shift() || randomGrid(slotId);
+    const buzz = beerInfo().level;
+    const played = playGrid(slotId, bet, buzz, forced.shift());
+    const grid = played.grid;
     state.grids[slotId] = grid;
-    const wins = evaluate(slotId, grid, bet);
+    const wins = played.wins;
     let total = round2(wins.reduce((t, w) => t + w.win, 0));
 
     // jackpot roll (at most one per spin, biggest first)
@@ -246,7 +265,7 @@ const actions = {
     if (total > state.stats.biggestWin) state.stats.biggestWin = total;
     const big = total >= bet * CONFIG.bigWinX;
     if (total >= bet * CONFIG.logWinX && !jackpot) log(`Big win on ${s.name}: ${fmt(total)} CR (${Math.round(total / bet)}x the bet).`, 'win');
-    const result = { ok: true, slotId, grid, wins, total, bet, jackpot, big };
+    const result = { ok: true, slotId, grid, wins, total, bet, jackpot, big, buzz };
     emit({ type: 'spin', ...result });
     return result;
   },
@@ -277,6 +296,23 @@ const actions = {
     return { ok: true };
   },
 
+  drink() {
+    const b = CONFIG.beer;
+    const info = beerInfo();
+    if (info.atLimit) return { ok: false, reason: `Limit reached: ${b.maxPerWindow} beers per 30 minutes. The next one is available in ${clock(info.waitMs)}.` };
+    if (!info.canAfford) return { ok: false, reason: `A beer costs ${fmt(info.price)} CR and your wallet has ${fmt(state.wallet)} CR.` };
+    const now = Date.now();
+    state.wallet = round2(state.wallet - info.price);
+    state.drinks = state.drinks.filter((t) => now - t < b.windowMs);
+    state.drinks.push(now);
+    state.stats.beers++;
+    state.stats.beerSpend = round2(state.stats.beerSpend + info.price);
+    const level = beerInfo(now).level;
+    log(`Drank a ${b.name} for ${fmt(info.price)} CR. Buzz ×${level}: ${buzzText(level)}.`, 'beer');
+    emit({ type: 'drink' });
+    return { ok: true, price: info.price, level };
+  },
+
   mute(on) {
     state.muted = on === undefined ? !state.muted : !!on;
     emit({ type: 'mute' });
@@ -292,6 +328,70 @@ const actions = {
     return { ok: true };
   },
 };
+
+// ---------------------------------------------------------------- Beer Machine
+const JP_EV = Object.keys(CONFIG.jackpot.seed).reduce((s, k) => s + CONFIG.jackpot.seed[k] * CONFIG.jackpot.chancePerCredit[k], 0) + CONFIG.jackpot.share;
+
+function clock(ms) {
+  const sec = Math.ceil(ms / 1000), m = Math.floor(sec / 60);
+  return `${m}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+// Buzz level, timers, the 30-minute limit and the current price.
+function beerInfo(now = Date.now()) {
+  const b = CONFIG.beer;
+  const drinks = state.drinks || [];
+  const active = drinks.filter((t) => now - t < b.buzzMs).sort((x, y) => x - y);
+  const inWindow = drinks.filter((t) => now - t < b.windowMs).sort((x, y) => x - y);
+  const atLimit = inWindow.length >= b.maxPerWindow;
+  const nextAt = atLimit ? inWindow[0] + b.windowMs : now;
+  const price = Math.max(b.minPrice, Math.round(state.wallet * b.pricePct));
+  return {
+    level: Math.min(b.maxPerWindow, active.length),
+    timers: active.map((t) => t + b.buzzMs - now), // ms left on each active beer, soonest first
+    inWindow: inWindow.length, atLimit, nextAt, waitMs: Math.max(0, nextAt - now),
+    price, canAfford: state.wallet >= price,
+  };
+}
+
+// What a Buzz level does to one machine: chance a spin wins, chance of a big win
+// (bigWinX or more), and long-run payback.
+function odds(slotId, level) {
+  const s = CONFIG.slots[slotId], b = CONFIG.beer;
+  const hit = Math.max(0, s.baseHitRate - b.hitDrop * level);
+  const big = Math.min(hit, s.bigRate * b.bigBoost[level]);
+  const small = hit - big;
+  return { level, hitRate: hit, bigRate: big, smallRate: small, bigBoost: b.bigBoost[level], payback: small * s.smallMean + big * s.bigMean + JP_EV };
+}
+
+function buzzText(level) {
+  const b = CONFIG.beer;
+  return `win chance −${Math.round(b.hitDrop * level * 100)} points, big wins (${CONFIG.bigWinX}×+) ×${b.bigBoost[level]} as likely`;
+}
+
+// Outcome class of a spin's total win, in multiples of the bet.
+const classOf = (total, bet) => (total <= 0 ? 'loss' : total >= bet * CONFIG.bigWinX ? 'big' : 'small');
+
+// One spin's grid and line wins with Buzz applied. With no Buzz the grid is a plain
+// random draw. With Buzz, the outcome class (loss / small win / big win) is picked
+// with the Buzz odds first, then grids are drawn until one of that class lands, so
+// every pay still comes from a real reel result.
+function playGrid(slotId, bet, level, forcedGrid) {
+  let grid = forcedGrid || randomGrid(slotId);
+  let wins = evaluate(slotId, grid, bet);
+  if (level > 0 && !forcedGrid) {
+    const o = odds(slotId, level);
+    const r = rng();
+    const want = r < o.bigRate ? 'big' : r < o.hitRate ? 'small' : 'loss';
+    for (let i = 0; i < 3000; i++) {
+      const total = wins.reduce((t, w) => t + w.win, 0);
+      if (classOf(total, bet) === want) break;
+      grid = randomGrid(slotId);
+      wins = evaluate(slotId, grid, bet);
+    }
+  }
+  return { grid, wins };
+}
 
 function stipendWait() {
   return Math.max(0, state.stipendAt + CONFIG.stipend.cooldownMs - Date.now());
@@ -309,15 +409,15 @@ function act(name, ...args) {
 const forced = []; // grids queued by __astra.force() for the next spins
 
 // Simulate n spins without touching the player's state. Returns payback figures.
-function simulate(slotId, n = 200000, bet = 50) {
+function simulate(slotId, n = 200000, bet = 50, buzz = 0) {
   let paid = 0, hits = 0, big = 0;
   for (let i = 0; i < n; i++) {
-    const w = evaluate(slotId, randomGrid(slotId), bet);
+    const w = playGrid(slotId, bet, buzz).wins;
     const t = w.reduce((s, x) => s + x.win, 0);
     paid += t; if (t > 0) hits++; if (t >= bet * CONFIG.bigWinX) big++;
   }
-  const jpEV = Object.keys(CONFIG.jackpot.seed).reduce((s, k) => s + CONFIG.jackpot.seed[k] * CONFIG.jackpot.chancePerCredit[k], 0) + CONFIG.jackpot.share;
-  return { slotId, spins: n, baseRTP: paid / (n * bet), hitRate: hits / n, bigWinRate: big / n, jackpotRTPapprox: jpEV, totalRTPapprox: paid / (n * bet) + jpEV };
+  const jpEV = JP_EV;
+  return { slotId, buzz, spins: n, baseRTP: paid / (n * bet), hitRate: hits / n, bigWinRate: big / n, jackpotRTPapprox: jpEV, totalRTPapprox: paid / (n * bet) + jpEV };
 }
 
 // ---------------------------------------------------------------- loop
@@ -328,8 +428,8 @@ addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 const Game = {
   CONFIG, LINES, SPEED, state, act, fmt,
   on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-  stipendWait,
-  evaluate, simulate,
+  stipendWait, beerInfo, odds, clock, buzzText,
+  evaluate, simulate, randomGrid,
 };
 window.Game = Game;
 window.__astra = {
@@ -337,5 +437,7 @@ window.__astra = {
   force: (grid) => forced.push(grid),
   give: (n) => { state.wallet = round2(state.wallet + n); emit({ type: 'wallet' }); save(); },
   seed: (fn) => { rng = fn; },
+  // e.g. __astra.drinksAgo([1, 4, 26]) = beers drunk 1, 4 and 26 minutes ago
+  drinksAgo: (mins) => { state.drinks = mins.map((m) => Date.now() - m * 60000); emit({ type: 'drink' }); save(); },
 };
 export default Game;
