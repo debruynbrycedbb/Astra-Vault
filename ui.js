@@ -1,9 +1,11 @@
 // Lobby, header, modals and the Earth view. Reads Game.state, acts through Game.act().
-import Game from './game.js?v=4';
-import { getMachine, spriteStyle } from './slots.js?v=4';
-import { sfx } from './sound.js?v=4';
-import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=4';
-import { buildBond, renderBond, setBondUI } from './bond.js?v=4';
+import Game from './game.js?v=5';
+import { getMachine, spriteStyle } from './slots.js?v=5';
+import { sfx } from './sound.js?v=5';
+import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=5';
+import { buildBond, renderBond, setBondUI } from './bond.js?v=5';
+import { buildMarket, renderMarket, setMarketUI } from './market.js?v=5';
+import { startFeed } from './feed.js?v=5';
 
 const $ = (s) => document.querySelector(s);
 const fmt = (x) => Game.fmt(x);
@@ -23,7 +25,7 @@ const ui = {
     clearTimeout(ui._toast);
     ui._toast = setTimeout(() => { t.hidden = true; }, 3200);
   },
-  refresh() { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); renderBond($('#bond')); },
+  refresh() { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); renderBond($('#bond')); renderMarket($('#market')); },
 };
 
 // ---------------------------------------------------------------- header
@@ -77,6 +79,11 @@ function renderLobby() {
     ? `<b class="on">${fmt(bo.total)} CR in the bond</b> · next payout ${fmt(bo.perPeriod)} CR in ${Game.clock(bo.nextPayoutMs)}`
     : `Your tier: <b>${bo.tier.name} · ${(bo.tier.rate * 100).toFixed(1).replace(/\.0$/, '')}%</b> per 15 min`;
 
+  const mi = Game.marketInfo();
+  const mst = mi.status.state;
+  $('#market-card-state').innerHTML = (mi.price ? `BTC <b>$${Game.usd(mi.price)}</b> · ${mst === 'live' ? '<b class="on">live</b>' : mst}` : mi.status.text)
+    + (mi.positions.length ? ` · ${mi.positions.length} open, worth <b>${fmt(mi.openValue)} CR</b>` : '');
+
   const bi = Game.beerInfo();
   $('#beer-card-state').innerHTML = bi.level
     ? `<b class="on">Buzz ×${bi.level} active</b> · wears off in ${Game.clock(bi.timers[0])}`
@@ -99,12 +106,19 @@ function show(route) {
   const id = Game.CONFIG.slots[route] ? route : null;
   const beer = route === 'beer';
   const bond = route === 'bond';
-  $('#lobby').hidden = !!id || beer || bond;
+  const market = route === 'market';
+  $('#market').hidden = !market;
+  $('#lobby').hidden = !!id || beer || bond || market;
   $('#bond').hidden = !bond;
   $('#machine').hidden = !id;
   $('#beer').hidden = !beer;
-  $('#back').hidden = !id && !beer && !bond;
+  $('#back').hidden = !id && !beer && !bond && !market;
   document.body.classList.toggle('in-machine', !!id);
+  if (market) {
+    if (!$('#market').firstChild) buildMarket($('#market'));
+    scrollTo(0, 0);
+    renderMarket($('#market'));
+  }
   if (bond) {
     if (!$('#bond').firstChild) buildBond($('#bond'));
     renderBond($('#bond'));
@@ -121,7 +135,7 @@ function show(route) {
     current.render();
     current.fit();
     requestAnimationFrame(() => current && current.fit());
-  } else if (!beer && !bond) {
+  } else if (!beer && !bond && !market) {
     renderLobby();
     scrollTo(0, 0);
   }
@@ -147,7 +161,14 @@ addEventListener('keydown', (e) => {
 });
 
 Game.on(() => renderHeader());
-setInterval(() => { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); renderBond($('#bond')); }, 1000);
+setInterval(() => { renderHeader(); if (!$('#lobby').hidden) renderLobby(); renderBeer($('#beer')); renderBond($('#bond')); renderMarket($('#market')); }, 1000);
+Game.on((e) => {
+  if (e.type === 'price' || e.type === 'market') { renderMarket($('#market')); if (!$('#lobby').hidden) renderLobby(); }
+  if (e.type === 'market' && e.settled && e.settled.how === 'wiped') { sfx.error(); ui.toast(`Your ${e.settled.mult}× position was wiped out. ${fmt(e.settled.stake)} CR lost.`); }
+  if (e.type === 'marketReturn') ui.toast(`Welcome back. Open positions are worth ${fmt(e.value)} CR at the real price now (staked ${fmt(e.stake)}).`);
+});
+setMarketUI(ui);
+try { startFeed(); } catch (e) { /* the casino still runs without the market */ }
 Game.on((e) => { if (e.type === 'bond' || e.type === 'bondPaid') ui.refresh(); if (e.type === 'bondPaid') { sfx.win(false); ui.toast(`Station Bond paid ${fmt(e.amount)} CR interest to your wallet.`); } });
 setBondUI(ui);
 setBeerUI(ui);

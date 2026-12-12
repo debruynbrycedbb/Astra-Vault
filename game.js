@@ -28,6 +28,19 @@ const CONFIG = {
       { id: 'elite', name: 'Elite', min: 2000000, rate: 0.10, cap: 10000000 },
     ],
   },
+  // Amplified Market (stage 4). Fictional long positions on the real BTC-USD price.
+  // value = stake x (1 + multiplier x % move); at 0 the position is wiped out.
+  // A price older than staleMs freezes positions (no open, close or wipe-out checks);
+  // with no price at all the market is closed.
+  market: {
+    feedUrl: 'https://api.exchange.coinbase.com/products/BTC-USD/ticker',
+    candlesUrl: 'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60',
+    pollMs: 5000,
+    staleMs: 30000,
+    mults: [10, 25, 50],
+    minStake: 100,
+    maxPositions: 5,
+  },
   // Beer Machine (stage 2). Buzz affects casino games only, never the bond or the market.
   beer: {
     name: 'Zero-G Lager',
@@ -190,6 +203,11 @@ function freshBond() {
   return { lots: [], accrued: 0, progressMs: 0, lastWithdrawAt: 0, paidTotal: 0, payouts: 0 };
 }
 
+function freshMarket() {
+  // positions: open trades; closed: the last 20 finished trades (newest first)
+  return { positions: [], closed: [], nextId: 1, trades: 0, profit: 0, wipeouts: 0 };
+}
+
 function freshState() {
   const st = {
     v: 1,
@@ -197,6 +215,7 @@ function freshState() {
     stats: { spins: 0, wagered: 0, won: 0, biggestWin: 0, jackpots: 0, beers: 0, beerSpend: 0 },
     drinks: [], // times beers were drunk (ms), kept for the rolling 30-minute window
     bond: freshBond(),
+    market: freshMarket(),
     bets: {},
     grids: {},
     jackpots: freshJackpots(),
@@ -220,6 +239,9 @@ function load() {
     if (!Array.isArray(st.drinks)) st.drinks = [];
     st.bond = { ...freshBond(), ...(saved.bond || {}) };
     if (!Array.isArray(st.bond.lots)) st.bond.lots = [];
+    st.market = { ...freshMarket(), ...(saved.market || {}) };
+    if (!Array.isArray(st.market.positions)) st.market.positions = [];
+    if (!Array.isArray(st.market.closed)) st.market.closed = [];
     for (const id in CONFIG.slots) {
       if (!CONFIG.bets.includes(st.bets[id])) st.bets[id] = CONFIG.defaultBet;
       st.jackpots[id] = { ...CONFIG.jackpot.seed, ...(saved.jackpots || {})[id] };
@@ -313,6 +335,7 @@ const actions = {
     const left = stipendWait();
     if (state.wallet >= CONFIG.stipend.below) return { ok: false, reason: 'The crew stipend is only for empty wallets.' };
     if (bondTotal() > 0) return { ok: false, reason: 'You still have credits in the Station Bond. Withdraw those first.' };
+    if (state.market.positions.length) return { ok: false, reason: 'You still have open market positions. Close those first.' };
     if (left > 0) return { ok: false, reason: 'The next stipend is not ready yet.' };
     state.wallet = round2(state.wallet + CONFIG.stipend.amount);
     state.stipendAt = Date.now();
@@ -376,6 +399,47 @@ const actions = {
     log(`Withdrew ${fmt(amount)} CR from the Station Bond.`, 'bond');
     emit({ type: 'bond' });
     return { ok: true, amount };
+  },
+
+  // A new price from the feed (or a test). time = the trade's own time (ms).
+  price(price, time) {
+    price = Number(price);
+    if (!(price > 0)) return { ok: false };
+    const first = !feed.price;
+    feed.price = price; feed.time = time || Date.now(); feed.at = Date.now(); feed.error = null;
+    feed.history.push({ t: feed.time, p: price });
+    if (feed.history.length > 2000) feed.history.splice(0, feed.history.length - 2000);
+    if (first && state.market.positions.length) welcomeBackMarket();
+    checkWipeouts();
+    emit({ type: 'price' });
+    return { ok: true };
+  },
+
+  open(stake, mult) {
+    const m = CONFIG.market;
+    stake = round2(Number(stake)); mult = Number(mult);
+    const live = marketStatus();
+    if (live.state !== 'live') return { ok: false, reason: live.text };
+    if (!m.mults.includes(mult)) return { ok: false, reason: 'Pick 10×, 25× or 50×.' };
+    if (!(stake >= m.minStake)) return { ok: false, reason: `The smallest stake is ${fmt(m.minStake)} CR.` };
+    if (stake > state.wallet + 1e-9) return { ok: false, reason: `Your wallet only has ${fmt(state.wallet)} CR.` };
+    if (state.market.positions.length >= m.maxPositions) return { ok: false, reason: `At most ${m.maxPositions} open positions at a time.` };
+    state.wallet = round2(state.wallet - stake);
+    const pos = { id: state.market.nextId++, stake, mult, entry: feed.price, openedAt: Date.now() };
+    state.market.positions.push(pos);
+    log(`Opened a ${mult}× long: ${fmt(stake)} CR at $${usd(feed.price)}. Wiped out at $${usd(wipePrice(pos))}.`, 'market');
+    emit({ type: 'market' });
+    return { ok: true, pos };
+  },
+
+  close(id) {
+    const live = marketStatus();
+    if (live.state !== 'live') return { ok: false, reason: live.text };
+    const pos = state.market.positions.find((p) => p.id === id);
+    if (!pos) return { ok: false, reason: 'That position is already closed.' };
+    const value = posValue(pos, feed.price);
+    settle(pos, value, 'closed');
+    return { ok: true, value, profit: round2(value - pos.stake) };
   },
 
   mute(on) {
@@ -514,6 +578,62 @@ function bondTick(dt) {
   }
 }
 
+// ---------------------------------------------------------------- Amplified Market
+// Live price data is not saved: it comes from the feed (feed.js) through act('price').
+const feed = { price: 0, time: 0, at: 0, error: null, history: [] };
+const usd = (x) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function posValue(pos, price) { return Math.max(0, round2(pos.stake * (1 + pos.mult * (price - pos.entry) / pos.entry))); }
+function wipePrice(pos) { return pos.entry * (1 - 1 / pos.mult); }
+
+function marketStatus() {
+  if (!feed.price) return { state: 'closed', text: feed.error ? 'Market closed: no price feed. Positions wait until it comes back.' : 'Market opening: waiting for the first price.' };
+  const age = Date.now() - feed.at;
+  if (age > CONFIG.market.staleMs) return { state: 'frozen', age, text: `Price is ${Math.round(age / 1000)} s old. Positions are frozen until a fresh price arrives.` };
+  return { state: 'live', age, text: 'Live' };
+}
+
+function settle(pos, value, how) {
+  const mk = state.market;
+  mk.positions = mk.positions.filter((p) => p !== pos);
+  state.wallet = round2(state.wallet + value);
+  const profit = round2(value - pos.stake);
+  mk.trades++; mk.profit = round2(mk.profit + profit);
+  if (how === 'wiped') mk.wipeouts++;
+  mk.closed.unshift({ ...pos, exit: feed.price, value, profit, how, closedAt: Date.now() });
+  mk.closed.length = Math.min(mk.closed.length, 20);
+  log(how === 'wiped'
+    ? `Market: a ${pos.mult}× long from $${usd(pos.entry)} was wiped out at $${usd(feed.price)}. Lost ${fmt(pos.stake)} CR.`
+    : `Market: closed a ${pos.mult}× long at $${usd(feed.price)} for ${fmt(value)} CR (${profit >= 0 ? '+' : ''}${fmt(profit)}).`, 'market');
+  emit({ type: 'market', settled: { ...pos, value, profit, how } });
+}
+
+// Wipe-out checks run only on a fresh price, never on a frozen one.
+function checkWipeouts() {
+  if (marketStatus().state !== 'live') return;
+  for (const pos of [...state.market.positions]) if (feed.price <= wipePrice(pos)) settle(pos, 0, 'wiped');
+}
+
+// The first price after loading re-marks positions left open while the game was closed.
+function welcomeBackMarket() {
+  const n = state.market.positions.length;
+  const before = state.market.positions.reduce((t, p) => t + p.stake, 0);
+  const now = state.market.positions.reduce((t, p) => t + posValue(p, feed.price), 0);
+  log(`Welcome back. Your ${n} open position${n > 1 ? 's' : ''} ${n > 1 ? 'are' : 'is'} marked at the real price of $${usd(feed.price)}: ${fmt(now)} CR (staked ${fmt(before)}).`, 'market');
+  emit({ type: 'marketReturn', value: now, stake: before });
+}
+
+function marketInfo() {
+  const st = marketStatus();
+  const positions = state.market.positions.map((p) => {
+    const value = feed.price ? posValue(p, feed.price) : p.stake;
+    return { ...p, value, profit: round2(value - p.stake), move: feed.price ? (feed.price - p.entry) / p.entry : 0, wipe: wipePrice(p) };
+  });
+  return { status: st, price: feed.price, time: feed.time, at: feed.at, history: feed.history, positions,
+    openValue: round2(positions.reduce((t, p) => t + p.value, 0)), closed: state.market.closed,
+    trades: state.market.trades, profit: state.market.profit, wipeouts: state.market.wipeouts };
+}
+function feedError(err) { feed.error = String(err || 'error'); emit({ type: 'price' }); }
+
 function stipendWait() {
   return Math.max(0, state.stipendAt + CONFIG.stipend.cooldownMs - Date.now());
 }
@@ -561,6 +681,7 @@ const Game = {
   CONFIG, LINES, SPEED, state, act, fmt,
   on: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   stipendWait, beerInfo, odds, clock, buzzText, bondInfo, tierFor, bondTotal,
+  marketInfo, marketStatus, feedError, posValue, usd,
   evaluate, simulate, randomGrid,
 };
 window.Game = Game;
@@ -573,6 +694,9 @@ window.__astra = {
   // Station Bond: skip play time, or clear the withdrawal cooldown
   bondSkip: (minutes) => { bondTick(minutes * 60000); emit({ type: 'bond' }); save(); },
   bondReady: () => { state.bond.lastWithdrawAt = 0; emit({ type: 'bond' }); save(); },
+  // Amplified Market: push a test price (use ?feed=off so the live feed doesn't overwrite it)
+  price: (p) => Game.act('price', p, Date.now()),
+  staleFeed: () => { feed.at = Date.now() - 31000; emit({ type: 'price' }); },
   drinksAgo: (mins) => { state.drinks = mins.map((m) => Date.now() - m * 60000); emit({ type: 'drink' }); save(); },
 };
 export default Game;

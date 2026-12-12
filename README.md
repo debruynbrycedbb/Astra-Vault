@@ -4,7 +4,8 @@ A luxury casino station in low Earth orbit, played in the browser with **fiction
 
 Stage 1: the station lobby, a saved wallet and two slot machines, **Galactic Reels** and **Deep Sea Reels: Big Catch**.
 Stage 2: the **Beer Machine** on the Bar Deck. Its timed Buzz makes spins win less often, but big wins more likely.
-Stage 3 (this version): the **Station Bond** on the Finance Deck. It pays tiered interest every 15 minutes of play.
+Stage 3: the **Station Bond** on the Finance Deck. It pays tiered interest every 15 minutes of play.
+Stage 4 (this version): the **Amplified Market** on the Finance Deck: fictional long positions at 10×, 25× or 50× on the real BTC-USD price.
 
 ## Play locally
 ```bash
@@ -21,6 +22,8 @@ Push to `main`, then on GitHub go to Settings → Pages → Source "Deploy from 
 - `game.js`: **the rules and state**. Config block at the top (credits, bets, paytables, symbol weights, jackpots, stipend), slot maths, saving and `Game.act()`.
 - `slots.js`: the slot machine view. Draws each machine over its reference picture.
 - `ui.js`: lobby, header, routing (`#galactic`, `#deepsea`, `#beer`), modals and the turning Earth background.
+- `market.js`: the Amplified Market screen (trade ticket, price chart, open positions, recent trades).
+- `feed.js`: fetches the live BTC-USD price from Coinbase every 5 s and hands it to the rules.
 - `bond.js`: the Station Bond screen (vault, tier, deposits, rate table, withdraw confirmation).
 - `beer.js`: the Beer Machine screen, the drink confirmation and the Buzz chip in the header.
 - `sound.js`: small synthesized sound effects (no audio files).
@@ -70,6 +73,15 @@ Payback in a sample this size swings by 1–2 points because big wins are rare.
 - The crew stipend isn't paid while there are credits in the bond.
 - Balance: the rates are high on purpose (the bond is the station's money engine). The limits stop it from snowballing: Starter can earn at most 625 CR per 15 minutes. Tune it in `CONFIG.bond`.
 
+## How the Amplified Market works
+- **Price:** the real BTC-USD price from Coinbase's public exchange API (`api.exchange.coinbase.com/products/BTC-USD/ticker`, no key), fetched every 5 seconds. The screen shows the last trade's time and how long ago it arrived. The chart starts with the last few hours of 1-minute prices.
+- **Long only**, at **10×, 25× or 50×**, with a stake of at least 100 CR and up to 5 open positions.
+- **Value = stake × (1 + multiplier × price move since entry).** It can't go below 0. A position is **wiped out** when the price falls to entry × (1 − 1/multiplier): a 10% fall at 10×, 4% at 25×, 2% at 50×. Closing pays the current value to the wallet. There are no fees.
+- **Frozen:** if the newest price is more than 30 s old, nothing can be opened or closed and wipe-outs aren't checked until a fresh price arrives. **Closed:** if there's no price at all (the feed is down or the browser is offline), the market is closed.
+- **While the game is closed** positions stay open. This was agreed as an exception to "pause when closed", because the price is real. On return, the first price marks them at the real price at that moment, and a welcome-back message shows their worth. A position below its wipe-out line at that moment is wiped out. What the price did in between doesn't count.
+- No crew stipend while positions are open. Beer Buzz never affects the market.
+- If Coinbase can't be reached, only the market stops. The rest of the casino keeps running.
+
 ## Controls
 - Click **SPIN** or press <kbd>Space</kbd>. Press it again while the reels turn to stop them at once.
 - **BET − / +** change the total bet (5 to 5,000 CR). **MAX BET** picks the biggest bet your wallet covers.
@@ -89,15 +101,16 @@ All numbers are in `CONFIG` at the top of `game.js`.
 - `__astra.drinksAgo([1, 4, 26])` sets beers as drunk 1, 4 and 26 minutes ago (Buzz ×2, limit reached). `Game.simulate('galactic', 100000, 50, 2)` simulates at Buzz ×2 (keep each run to ~150,000 spins or the browser stalls), and `Game.odds('deepsea', 1)` gives the predicted odds.
 - `__astra.give(5000)` adds credits, and `__astra.force(grid)` sets the next spin's grid (`grid[col][row]` of symbol ids).
 - `__astra.bondSkip(15)` skips 15 minutes of bond play time, and `__astra.bondReady()` clears the withdrawal cooldown. `?speed=60` also makes the bond clock run 60× faster.
+- `?feed=off` turns off the live price, so `__astra.price(50000)` can set prices by hand. `__astra.staleFeed()` makes the price 31 s old (frozen).
 - `__ui.current` is the machine on screen (`press('spin')`, `press('auto')`).
 - Save key: `astra-vault-v1` in `localStorage`. **Reset save** is at the bottom of the lobby.
 - The game only changes while it's open: no offline earnings.
 
 ## Coming next
-4. Amplified Market (fictional leveraged positions on a live BTC price).
 5. Reputation, unlocks and station events.
 
 ## Credits
 - Slot art: Bryce de Bruyn's reference images "Galactic Reels" and "Deep Sea Reels: Big Catch" (source [TBC]).
 - Fonts: [Orbitron](https://fonts.google.com/specimen/Orbitron) and [Rajdhani](https://fonts.google.com/specimen/Rajdhani), SIL Open Font License, from Google Fonts.
+- BTC-USD price data: Coinbase public exchange API. It's used only as a reference price for fictional positions.
 - Code, Earth background and sound effects: made for this game.

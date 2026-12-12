@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
@@ -35,11 +35,16 @@
     <section class="cards" id="machines"></section>
 
     <h2 class="deck">Finance Deck</h2>
-    <section class="cards one">
+    <section class="cards two">
       <button class="card beer-card bond-card" data-go="bond">
         <div class="ico">🏦</div>
         <div><h3>Station Bond</h3><p>Park credits and earn 2.5% to 10% every 15 minutes of play, by tier. One withdrawal per hour.</p><div id="bond-card-state" class="beer-card-state"></div></div>
         <div class="play">OPEN ▶</div>
+      </button>
+      <button class="card beer-card market-card" data-go="market">
+        <div class="ico">📈</div>
+        <div><h3>Amplified Market</h3><p>Bet on the real BTC price going up, at 10×, 25× or 50×. Big swings both ways: a position can be wiped out.</p><div id="market-card-state" class="beer-card-state"></div></div>
+        <div class="play">TRADE ▶</div>
       </button>
     </section>
 
@@ -54,7 +59,6 @@
 
     <h2 class="deck">Coming aboard</h2>
     <section class="cards locked">
-      <div class="card lock"><div class="ico">📈</div><h3>Amplified Market</h3><p>Fictional positions on a live BTC reference price, up to 50×. Stage 4.</p></div>
       <div class="card lock"><div class="ico">🛰️</div><h3>Upper Decks</h3><p>Reputation unlocks new rooms, games and station events. Stage 5.</p></div>
     </section>
 
@@ -63,7 +67,7 @@
 
     <footer>
       <p><strong>Fictional credits only.</strong> Astra Vault uses play money. Credits can't be bought, sold or exchanged for anything real.</p>
-      <p>Slot art: Bryce de Bruyn's reference images. Fonts: Orbitron and Rajdhani (Google Fonts, SIL Open Font License).</p>
+      <p>Slot art: Bryce de Bruyn's reference images. Fonts: Orbitron and Rajdhani (Google Fonts, SIL Open Font License). BTC-USD reference price: Coinbase public API.</p>
       <p><button id="reset" class="link">Reset save</button></p>
     </footer>
   </main>
@@ -71,10 +75,11 @@
   <main id="machine" class="screen" hidden></main>
   <main id="beer" class="screen" hidden></main>
   <main id="bond" class="screen" hidden></main>
+  <main id="market" class="screen" hidden></main>
 
   <div id="modal" class="modal" hidden><div class="box"><button class="close" aria-label="Close">✕</button><div class="body"></div></div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="ui.js?v=4"></script>
+  <script type="module" src="ui.js?v=5"></script>
 </body>
 </html>
