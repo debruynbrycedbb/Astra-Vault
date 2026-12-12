@@ -106,7 +106,7 @@ async function build(host, { onUse, onProgress }) {
 
   // terminals
   const terms = [['TERM_Bond', bond, 'bond', { SCREEN_Bond: sign('STATION BOND', '#5ef2ff', 1024, 576, 'Press E to open') }],
-    ['TERM_Market', market, 'market', { SCREEN_Chart: sign('BTC-USD', '#5ef2a0', 1024, 576, 'Press E to trade'), SCREEN_Left: sign('10× 25× 50×', '#5ef2a0'), SCREEN_Right: sign('LONG ONLY', '#5ef2a0'), SCREEN_Ticker: sign('AMPLIFIED MARKET', '#5ef2a0', 1024, 128) }],
+    ['TERM_Market', market, 'market', { SCREEN_Chart: sign('BTC-USD', '#5ef2a0', 1024, 576, 'Press E to trade'), SCREEN_Left: sign('10× – 100×', '#5ef2a0'), SCREEN_Right: sign('LONG · SHORT', '#5ef2a0'), SCREEN_Ticker: sign('AMPLIFIED MARKET', '#5ef2a0', 1024, 128) }],
     ['TERM_Beer', beer, 'beer', { SCREEN_Beer: sign('ZERO-G LAGER', '#ffd24a', 576, 1024, 'Press E for a beer'), SIGN_BarDeck: sign('BAR DECK', '#ffd24a', 1024, 256) }]];
   for (const [name, src, route, screens] of terms) {
     const m = marker(name);

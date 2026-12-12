@@ -1,5 +1,5 @@
 // Small synthesized sound effects (no audio files). Respects Game.state.muted.
-import Game from './game.js?v=7';
+import Game from './game.js?v=8';
 
 let ctx = null;
 function ac() {
@@ -38,4 +38,6 @@ export const sfx = {
     [196, 175, 196].forEach((f, i) => tone(f, 0.12, { type: 'sine', vol: 0.12, at: 0.18 + i * 0.16, slide: -40 }));
   },
   error: () => tone(140, 0.18, { type: 'square', vol: 0.05 }),
+  // rising hum while a reel slows down with a possible 3rd bonus card
+  tease: (i = 0) => tone(300 + i * 70, 0.9, { type: 'sine', vol: 0.05, slide: 520 + i * 70 }),
 };

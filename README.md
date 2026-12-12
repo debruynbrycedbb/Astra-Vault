@@ -6,7 +6,7 @@ Stage 1: the station lobby, a saved wallet and two slot machines, **Galactic Ree
 Stage 2: the **Beer Machine** on the Bar Deck. Its timed Buzz makes spins win less often, but big wins more likely.
 Stage 3: the **Station Bond** on the Finance Deck. It pays tiered interest every 15 minutes of play.
 3D station: on desktop, **Enter the station (3D)** lets you walk the casino deck in first person and press E at a machine to play it.
-Stage 4: the **Amplified Market** on the Finance Deck: fictional long positions at 10×, 25× or 50× on the real BTC-USD price.
+Stage 4: the **Amplified Market** on the Finance Deck: fictional long or short positions at 10×, 25×, 50× or 100× on the real BTC-USD price.
 Slot bonus (this version): **bonus cards** on both slots start free spins about once every 50 spins.
 
 ## Play locally
@@ -36,7 +36,8 @@ Push to `main`, then on GitHub go to Settings → Pages → Source "Deploy from 
 ## How the slots work
 - Galactic Reels: 5 reels × 4 rows. Deep Sea Reels: 5 reels × 3 rows. Both have 50 fixed lines, read left to right from reel 1 with 3, 4 or 5 in a row. Only the best win on each line pays, and wins on different lines add up.
 - **Wild** replaces any symbol except the bonus card and lands on reels 2, 3 and 4 only.
-- **Bonus card:** 3 or more anywhere on the reels start a bonus round, about 1 spin in 50 on both machines. The cards only start the bonus; they don't pay on their own. Free spins cost nothing, play at the bet that won them, play themselves after one press of Spin, and end with a **BONUS WIN** total.
+- **Bonus card:** 3 or more anywhere on the reels start a bonus round, about 1 spin in 50 on both machines. The cards only start the bonus; they don't pay on their own. Free spins cost nothing, play at the bet that won them, play themselves after one press of Spin, and end with a **Bonus complete** pop-up: the total won, how many times the bet that is, and each free spin's win (the best one lit). It stays until you press Collect (or Spin).
+- **Bonus tension:** on a paid spin, once 2 bonus cards have landed, every reel still turning glows, hums and slows down one after another, so you can watch for the 3rd card. Space or Spin still stops all reels at once.
   - **Galactic Reels:** the picture's scatter cell with its text changed to "BONUS". **5 free spins**; in each one, one of reels 2, 3 or 4 turns completely wild (it glows while the reels turn). A bonus pays about 17× the bet on average.
   - **Deep Sea Reels:** the boat **BONUS** card from the picture. **7 free spins**; bonus cards land more often and each one flips into a wild. A bonus pays about 19× the bet on average.
   - A waiting or half-played bonus is saved (`state.free`), so leaving or reloading doesn't lose it. Beer Buzz never changes the bonus chance.
@@ -83,8 +84,8 @@ Payback in a sample this size swings by 1–2 points because big wins and bonuse
 
 ## How the Amplified Market works
 - **Price:** the real BTC-USD price from Coinbase's public exchange API (`api.exchange.coinbase.com/products/BTC-USD/ticker`, no key), fetched every 5 seconds. The screen shows the last trade's time and how long ago it arrived. The chart starts with the last few hours of 1-minute prices.
-- **Long only**, at **10×, 25× or 50×**, with a stake of at least 100 CR and up to 5 open positions.
-- **Value = stake × (1 + multiplier × price move since entry).** It can't go below 0. A position is **wiped out** when the price falls to entry × (1 − 1/multiplier): a 10% fall at 10×, 4% at 25×, 2% at 50×. Closing pays the current value to the wallet. There are no fees.
+- **Long or short**, at **10×, 25×, 50× or 100×**, with a stake of at least 100 CR and up to 5 open positions. A long wins when BTC rises, a short when it falls. Positions saved before shorts existed count as longs.
+- **Long: value = stake × (1 + multiplier × price move since entry). Short: stake × (1 − multiplier × price move).** It can't go below 0. A long is **wiped out** when the price falls to entry × (1 − 1/multiplier), a short when it rises to entry × (1 + 1/multiplier): a 10% move against you at 10×, 4% at 25×, 2% at 50×, 1% at 100×. Closing pays the current value to the wallet. There are no fees.
 - **Frozen:** if the newest price is more than 30 s old, nothing can be opened or closed and wipe-outs aren't checked until a fresh price arrives. **Closed:** if there's no price at all (the feed is down or the browser is offline), the market is closed.
 - **While the game is closed** positions stay open. This was agreed as an exception to "pause when closed", because the price is real. On return, the first price marks them at the real price at that moment, and a welcome-back message shows their worth. A position below its wipe-out line at that moment is wiped out. What the price did in between doesn't count.
 - No crew stipend while positions are open. Beer Buzz never affects the market.

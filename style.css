@@ -123,6 +123,31 @@ footer strong { color: var(--text); }
 .banner.bonus .s { color: #f3e6ff; font-size: 32px; letter-spacing: 0.02em; line-height: 1.35; margin-top: 10px; }
 .banner.bonus .s b { color: var(--gold); letter-spacing: 0.1em; }
 
+/* Bonus tension: a reel that could land the 3rd bonus card */
+.reel.tease { z-index: 3; box-shadow: 0 0 0 6px #ffd76a, 0 0 60px 10px rgba(255, 200, 80, 0.85), 0 0 40px rgba(255, 200, 80, 0.5) inset; border-radius: 10px; animation: tease 0.5s ease-in-out infinite; }
+@keyframes tease { 50% { box-shadow: 0 0 0 6px #ff7ae6, 0 0 90px 18px rgba(255, 120, 230, 0.9), 0 0 50px rgba(255, 120, 230, 0.6) inset; } }
+
+/* Bonus summary pop-up (stays until Collect) */
+.bsum { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 2, 14, 0.62); z-index: 5; }
+.bs-card { min-width: 860px; padding: 40px 64px 44px; text-align: center; border-radius: 30px; border: 5px solid #ff7ae6;
+  background: radial-gradient(ellipse at 50% 0%, rgba(110, 30, 120, 0.97), rgba(14, 6, 32, 0.97) 70%); box-shadow: 0 0 140px rgba(255, 110, 230, 0.7); animation: pop 0.4s ease-out; }
+.bsum .bs-card { animation-name: bspop; }
+@keyframes bspop { from { transform: scale(0.6); opacity: 0; } }
+.bs-t { font-family: var(--head); font-weight: 800; font-size: 76px; letter-spacing: 0.08em; background: linear-gradient(180deg, #fff, var(--gold) 60%, #d07a10); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bs-sub { color: #e8d8ff; font-size: 30px; margin-top: 4px; }
+.bs-a { font-weight: 800; font-size: 150px; line-height: 1.1; margin-top: 10px; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 40px rgba(255, 220, 120, 0.85); }
+.bs-cr { color: var(--gold); font-weight: 700; font-size: 34px; letter-spacing: 0.08em; }
+.bs-spins { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 26px 0 30px; }
+.bs-spins div { min-width: 140px; padding: 8px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); border: 2px solid rgba(255, 255, 255, 0.15); }
+.bs-spins span { display: block; color: #c9b8e8; font-size: 22px; }
+.bs-spins b { font-size: 32px; font-variant-numeric: tabular-nums; color: #8f86a8; }
+.bs-spins .won b { color: #fff; }
+.bs-spins .best { border-color: var(--gold); box-shadow: 0 0 24px rgba(255, 210, 90, 0.6); }
+.bs-spins .best b { color: var(--gold); }
+.bs-ok { font-family: var(--head); font-weight: 800; font-size: 40px; letter-spacing: 0.12em; padding: 16px 80px; border-radius: 999px; border: 0; cursor: pointer; color: #1a0420;
+  background: linear-gradient(180deg, #ffe9a0, #f0b030); box-shadow: 0 0 40px rgba(255, 200, 80, 0.7); }
+.bs-ok:hover { filter: brightness(1.1); }
+
 /* Bonus round */
 .cell, .pt-sym { container-type: size; position: relative; }
 .m-galactic .cell.s-bonus::after, .pt-sym.s-bonus.gx::after { content: 'BONUS'; position: absolute; left: 9%; right: 9%; top: 69%; height: 24%; display: flex; align-items: center; justify-content: center;
@@ -260,7 +285,7 @@ footer strong { color: var(--text); }
 .market-card .play { background: linear-gradient(90deg, #5ef2a0, #b8ffda); }
 .market-card .beer-card-state b.on { color: #5ef2a0; }
 #market { max-width: 1180px; margin: 0 auto; padding: 24px 18px 60px; }
-.mkt-wrap { display: grid; grid-template-columns: 320px 1fr; gap: 22px; align-items: start; }
+.mkt-wrap { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 22px; align-items: start; }
 .ticket { border-radius: 22px; padding: 16px; background: linear-gradient(180deg, #0f2a26, #061412); border: 3px solid #5ef2a0; box-shadow: 0 0 40px rgba(80, 255, 160, 0.22); }
 .ticket label { display: block; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.12em; margin: 12px 0 4px; }
 .ticket input { width: 100%; padding: 10px 12px; font: inherit; font-size: 1.2rem; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 10px; }
@@ -276,7 +301,16 @@ footer strong { color: var(--text); }
 .mk-status.s-frozen { color: #013; background: #8fd0ff; }
 .mk-status.s-closed { color: #300; background: #ff8a7a; }
 .mk-time { margin-top: 6px; color: #b8cbe6; font-size: 0.8rem; min-height: 1.2em; }
-.mults { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.mults { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sides button { padding: 8px 0; font-weight: 800; font-size: 1.05rem; border-radius: 10px; background: rgba(20, 40, 55, 0.9); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; }
+.sides button small { font-weight: 600; font-size: 0.72rem; color: var(--muted); }
+.sides button[data-s="long"].on { background: linear-gradient(180deg, #8dffb0, #1caa66); color: #021; border-color: #5ef2a0; }
+.sides button[data-s="short"].on { background: linear-gradient(180deg, #ffb3a8, #d0453a); color: #200; border-color: #ff8a7a; }
+.sides button.on small { color: inherit; opacity: 0.75; }
+#mk-open.short { background: linear-gradient(180deg, #ffb3a8, #d0453a); color: #200; }
+.sd.long { color: #5ef2a0; }
+.sd.short { color: #ff8a7a; }
 .mults button { padding: 10px 0; font-weight: 800; font-size: 1.05rem; border-radius: 10px; background: rgba(20, 50, 40, 0.9); border: 1px solid var(--line); }
 .mults button.on { background: linear-gradient(180deg, #8dffb0, #1caa66); color: #021; border-color: #5ef2a0; }
 .mk-preview { margin: 12px 0; display: grid; gap: 4px; font-size: 0.92rem; min-height: 3.6em; }
@@ -352,7 +386,9 @@ kbd { background: #1b2850; border-radius: 4px; padding: 1px 6px; }
   #top { gap: 8px; padding: 8px 10px; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .cards, .cards.locked { grid-template-columns: 1fr; }
-  .beer-wrap, .bond-wrap, .mkt-wrap { grid-template-columns: 1fr; }
+  .beer-wrap, .bond-wrap, .mkt-wrap { grid-template-columns: minmax(0, 1fr); }
+  .odds th, .odds td { padding: 7px 6px; }
+  .odds th { font-size: 0.72rem; letter-spacing: 0.04em; }
   .cards.two { grid-template-columns: 1fr; }
   #market { padding: 14px 12px 40px; }
   .chart-wrap { height: 220px; }

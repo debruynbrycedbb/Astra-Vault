@@ -28,8 +28,9 @@ const CONFIG = {
       { id: 'elite', name: 'Elite', min: 2000000, rate: 0.10, cap: 10000000 },
     ],
   },
-  // Amplified Market (stage 4). Fictional long positions on the real BTC-USD price.
-  // value = stake x (1 + multiplier x % move); at 0 the position is wiped out.
+  // Amplified Market (stage 4). Fictional long or short positions on the real BTC-USD price.
+  // long: value = stake x (1 + multiplier x % move); short: stake x (1 - multiplier x % move).
+  // At 0 the position is wiped out.
   // A price older than staleMs freezes positions (no open, close or wipe-out checks);
   // with no price at all the market is closed.
   market: {
@@ -37,7 +38,7 @@ const CONFIG = {
     candlesUrl: 'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60',
     pollMs: 5000,
     staleMs: 30000,
-    mults: [10, 25, 50],
+    mults: [10, 25, 50, 100],
     minStake: 100,
     maxPositions: 5,
   },
@@ -273,7 +274,7 @@ function load() {
     if (!Array.isArray(st.drinks)) st.drinks = [];
     st.free = {};
     for (const [id, f] of Object.entries(saved.free || {})) {
-      if (CONFIG.slots[id] && f && f.left > 0 && f.bet > 0) st.free[id] = { bet: f.bet, left: f.left, total: f.total || f.left, won: f.won || 0 };
+      if (CONFIG.slots[id] && f && f.left > 0 && f.bet > 0) st.free[id] = { bet: f.bet, left: f.left, total: f.total || f.left, won: f.won || 0, wins: Array.isArray(f.wins) ? f.wins : [] };
     }
     st.bond = { ...freshBond(), ...(saved.bond || {}) };
     if (!Array.isArray(st.bond.lots)) st.bond.lots = [];
@@ -354,7 +355,7 @@ const actions = {
     const cards = bonusCells(grid);
     let trigger = null;
     if (cards.length >= s.bonus.need) {
-      state.free[slotId] = { bet, left: s.bonus.spins, total: s.bonus.spins, won: 0 };
+      state.free[slotId] = { bet, left: s.bonus.spins, total: s.bonus.spins, won: 0, wins: [] };
       state.stats.bonuses++;
       trigger = { spins: s.bonus.spins, cells: cards };
       log(`BONUS on ${s.name}: ${s.bonus.spins} free spins at ${fmt(bet)} CR.`, 'win');
@@ -464,19 +465,20 @@ const actions = {
     return { ok: true };
   },
 
-  open(stake, mult) {
+  open(stake, mult, side = 'long') {
     const m = CONFIG.market;
     stake = round2(Number(stake)); mult = Number(mult);
+    if (side !== 'long' && side !== 'short') return { ok: false, reason: 'Pick long or short.' };
     const live = marketStatus();
     if (live.state !== 'live') return { ok: false, reason: live.text };
-    if (!m.mults.includes(mult)) return { ok: false, reason: 'Pick 10×, 25× or 50×.' };
+    if (!m.mults.includes(mult)) return { ok: false, reason: `Pick ${m.mults.map((x) => x + '×').join(', ')}.` };
     if (!(stake >= m.minStake)) return { ok: false, reason: `The smallest stake is ${fmt(m.minStake)} CR.` };
     if (stake > state.wallet + 1e-9) return { ok: false, reason: `Your wallet only has ${fmt(state.wallet)} CR.` };
     if (state.market.positions.length >= m.maxPositions) return { ok: false, reason: `At most ${m.maxPositions} open positions at a time.` };
     state.wallet = round2(state.wallet - stake);
-    const pos = { id: state.market.nextId++, stake, mult, entry: feed.price, openedAt: Date.now() };
+    const pos = { id: state.market.nextId++, side, stake, mult, entry: feed.price, openedAt: Date.now() };
     state.market.positions.push(pos);
-    log(`Opened a ${mult}× long: ${fmt(stake)} CR at $${usd(feed.price)}. Wiped out at $${usd(wipePrice(pos))}.`, 'market');
+    log(`Opened a ${mult}× ${side}: ${fmt(stake)} CR at $${usd(feed.price)}. Wiped out at $${usd(wipePrice(pos))}.`, 'market');
     emit({ type: 'market' });
     return { ok: true, pos };
   },
@@ -556,6 +558,7 @@ function freeSpin(slotId) {
   state.grids[slotId] = fg.grid;
   f.left--;
   f.won = round2(f.won + total);
+  (f.wins = f.wins || []).push(total);
   state.wallet = round2(state.wallet + total);
   state.stats.won = round2(state.stats.won + total);
   state.stats.bonusWon = round2(state.stats.bonusWon + total);
@@ -563,7 +566,7 @@ function freeSpin(slotId) {
   const free = { n: f.total - f.left, of: f.total, reel: fg.reel, changed: fg.changed };
   let done = null;
   if (f.left <= 0) {
-    done = { won: f.won, bet: f.bet, spins: f.total };
+    done = { won: f.won, bet: f.bet, spins: f.total, wins: f.wins.slice() };
     delete state.free[slotId];
     if (f.won > state.stats.biggestWin) state.stats.biggestWin = f.won;
     log(`Bonus on ${s.name} paid ${fmt(f.won)} CR over ${f.total} free spins (${Math.round(f.won / f.bet)}x the bet).`, 'win');
@@ -663,8 +666,12 @@ function bondTick(dt) {
 // Live price data is not saved: it comes from the feed (feed.js) through act('price').
 const feed = { price: 0, time: 0, at: 0, error: null, history: [] };
 const usd = (x) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-function posValue(pos, price) { return Math.max(0, round2(pos.stake * (1 + pos.mult * (price - pos.entry) / pos.entry))); }
-function wipePrice(pos) { return pos.entry * (1 - 1 / pos.mult); }
+// Positions saved before shorts existed have no side: they are longs.
+const sideOf = (pos) => (pos.side === 'short' ? 'short' : 'long');
+const dirOf = (pos) => (sideOf(pos) === 'short' ? -1 : 1);
+function posValue(pos, price) { return Math.max(0, round2(pos.stake * (1 + dirOf(pos) * pos.mult * (price - pos.entry) / pos.entry))); }
+function wipePrice(pos) { return pos.entry * (1 - dirOf(pos) / pos.mult); }
+function isWiped(pos, price) { return dirOf(pos) > 0 ? price <= wipePrice(pos) : price >= wipePrice(pos); }
 
 function marketStatus() {
   if (!feed.price) return { state: 'closed', text: feed.error ? 'Market closed: no price feed. Positions wait until it comes back.' : 'Market opening: waiting for the first price.' };
@@ -680,18 +687,18 @@ function settle(pos, value, how) {
   const profit = round2(value - pos.stake);
   mk.trades++; mk.profit = round2(mk.profit + profit);
   if (how === 'wiped') mk.wipeouts++;
-  mk.closed.unshift({ ...pos, exit: feed.price, value, profit, how, closedAt: Date.now() });
+  mk.closed.unshift({ ...pos, side: sideOf(pos), exit: feed.price, value, profit, how, closedAt: Date.now() });
   mk.closed.length = Math.min(mk.closed.length, 20);
   log(how === 'wiped'
-    ? `Market: a ${pos.mult}× long from $${usd(pos.entry)} was wiped out at $${usd(feed.price)}. Lost ${fmt(pos.stake)} CR.`
-    : `Market: closed a ${pos.mult}× long at $${usd(feed.price)} for ${fmt(value)} CR (${profit >= 0 ? '+' : ''}${fmt(profit)}).`, 'market');
+    ? `Market: a ${pos.mult}× ${sideOf(pos)} from $${usd(pos.entry)} was wiped out at $${usd(feed.price)}. Lost ${fmt(pos.stake)} CR.`
+    : `Market: closed a ${pos.mult}× ${sideOf(pos)} at $${usd(feed.price)} for ${fmt(value)} CR (${profit >= 0 ? '+' : ''}${fmt(profit)}).`, 'market');
   emit({ type: 'market', settled: { ...pos, value, profit, how } });
 }
 
 // Wipe-out checks run only on a fresh price, never on a frozen one.
 function checkWipeouts() {
   if (marketStatus().state !== 'live') return;
-  for (const pos of [...state.market.positions]) if (feed.price <= wipePrice(pos)) settle(pos, 0, 'wiped');
+  for (const pos of [...state.market.positions]) if (isWiped(pos, feed.price)) settle(pos, 0, 'wiped');
 }
 
 // The first price after loading re-marks positions left open while the game was closed.
@@ -707,7 +714,7 @@ function marketInfo() {
   const st = marketStatus();
   const positions = state.market.positions.map((p) => {
     const value = feed.price ? posValue(p, feed.price) : p.stake;
-    return { ...p, value, profit: round2(value - p.stake), move: feed.price ? (feed.price - p.entry) / p.entry : 0, wipe: wipePrice(p) };
+    return { ...p, side: sideOf(p), value, profit: round2(value - p.stake), move: feed.price ? (feed.price - p.entry) / p.entry : 0, wipe: wipePrice(p) };
   });
   return { status: st, price: feed.price, time: feed.time, at: feed.at, history: feed.history, positions,
     openValue: round2(positions.reduce((t, p) => t + p.value, 0)), closed: state.market.closed,

@@ -2,8 +2,8 @@
 // the picture is the cabinet, the reel cells are cut from it as sprites, and the
 // number boxes and buttons sit exactly over the ones painted in the picture.
 // All coordinates are pixels of the 1920 x 1080 picture.
-import Game from './game.js?v=7';
-import { sfx } from './sound.js?v=7';
+import Game from './game.js?v=8';
+import { sfx } from './sound.js?v=8';
 
 export const ART = {
   galactic: {
@@ -116,6 +116,7 @@ class Machine {
         <div class="freebar" hidden></div>
         <div class="lineinfo" hidden></div>
         <div class="banner" hidden></div>
+        <div class="bsum" hidden></div>
       </div></div>
       <div class="mbar">
         <div class="mstats"><div><span>Credits</span><b class="m-credits"></b></div><div><span>Bet</span><b class="m-bet"></b></div><div><span>Win</span><b class="m-win"></b></div></div>
@@ -222,6 +223,7 @@ class Machine {
 
   spinOrStop() {
     if (this.spinning) { this.slam(); return; }
+    if (!$('.bsum', this.el).hidden) { this.hideSummary(); return; } // Spin first closes the bonus summary
     this.spin();
   }
 
@@ -229,6 +231,7 @@ class Machine {
     if (this.spinning) return;
     clearTimeout(this.freeTimer);
     this.lastDone = null;
+    this.hideSummary();
     this.hideBanner(true);
     this.clearBonusFx();
     const res = Game.act('spin', this.id);
@@ -249,10 +252,12 @@ class Machine {
 
     const g = this.geom();
     const rows = this.cfg.rows;
+    const tease = this.teasePlan(res);
     let done = 0;
     this.reels.forEach((reel, c) => {
       const current = [...reel.strip.children].slice(0, rows).map((n) => n.outerHTML);
-      const filler = 10 + c * 4;
+      const t = tease[c];
+      const filler = 10 + c * 4 + Math.round(t.extra / 45);
       const parts = [this.cellHTML(this.randomSym(), reel.w, g.pitch, c, -1)];
       this.landGrid(res)[c].forEach((s, r) => parts.push(this.cellHTML(s, reel.w, g.pitch, c, r)));
       for (let i = 0; i < filler; i++) parts.push(this.cellHTML(this.randomSym(), reel.w, g.pitch, c, -1, i % 2));
@@ -262,19 +267,53 @@ class Machine {
       reel.strip.style.transform = `translateY(${-(1 + rows + filler) * g.pitch}px)`;
       reel.strip.classList.add('blur');
       void reel.strip.offsetHeight; // reflow so the transition runs
-      const dur = (650 + c * 230) / Game.SPEED;
-      reel.strip.style.transition = `transform ${dur}ms cubic-bezier(.33,.02,.3,1.04)`;
+      const dur = (650 + c * 230 + t.extra) / Game.SPEED;
+      // a teased reel eases in slowly at the end, so the last rows crawl past
+      reel.strip.style.transition = `transform ${dur}ms ${t.on ? 'cubic-bezier(.2,.55,.12,1)' : 'cubic-bezier(.33,.02,.3,1.04)'}`;
       reel.strip.style.transform = `translateY(${-g.pitch}px)`;
+      if (t.on) {
+        // the glow starts when the reel before it stops
+        reel.teaseTimer = setTimeout(() => {
+          if (!this.spinning) return;
+          reel.el.classList.add('tease');
+          this.teaseCards(c);
+          sfx.tease(t.n);
+        }, t.start / Game.SPEED);
+      }
       reel.timer = setTimeout(() => {
         reel.strip.classList.remove('blur');
+        reel.el.classList.remove('tease');
         sfx.stop(c);
         if (++done === this.reels.length) this.finish();
       }, dur);
     });
   }
 
+  // Bonus tension: on a paid spin, once 2 bonus cards have landed on the stopped reels,
+  // every reel still turning spins longer (one after another) and glows.
+  teasePlan(res) {
+    const need = this.cfg.bonus.need, cols = this.reels.length, base = (c) => 650 + c * 230;
+    const plan = this.reels.map(() => ({ on: false, extra: 0, start: 0, n: 0 }));
+    if (res.free) return plan;
+    let cards = 0, extra = 0, n = 0;
+    for (let c = 0; c < cols; c++) {
+      if (cards >= need - 1) {
+        n++;
+        plan[c] = { on: true, start: base(c - 1) + extra, extra: extra + 1300, n };
+        extra += 1300;
+      } else plan[c].extra = extra;
+      cards += res.grid[c].filter((s) => s === 'bonus').length;
+    }
+    return plan;
+  }
+
+  // pulse the bonus cards already showing on the stopped reels
+  teaseCards(upTo) {
+    for (let c = 0; c < upTo; c++) this.reels[c].strip.querySelectorAll('.cell.s-bonus').forEach((n) => { if (+n.dataset.r >= 0) n.classList.add('card'); });
+  }
+
   slam() {
-    this.reels.forEach((r) => clearTimeout(r.timer));
+    this.reels.forEach((r) => { clearTimeout(r.timer); clearTimeout(r.teaseTimer); r.el.classList.remove('tease'); });
     this.finish();
   }
 
@@ -319,7 +358,7 @@ class Machine {
         : `Every bonus card that lands turns into a wild. Free spins play at your bet of ${fmtBet(f.bet)} CR.`;
       this.showBanner(`BONUS! ${res.trigger.spins} FREE SPINS`, null, 'bonus', `${how}<br><b>Press SPIN to start</b>`);
     }
-    else if (res.done) { sfx.jackpot(); this.showBanner('BONUS WIN', res.done.won, 'bonus', `CR over ${res.done.spins} free spins · ${Math.round(res.done.won / res.done.bet)}× your bet`); }
+    else if (res.done) { sfx.jackpot(); this.showSummary(res.done); }
     else if (res.jackpot) { sfx.jackpot(); this.showBanner(`${res.jackpot.tier.toUpperCase()} JACKPOT`, res.total, 'jackpot'); }
     else if (res.big) { sfx.win(true); this.showBanner('BIG WIN', res.total, 'big'); }
     else if (res.total > 0) sfx.win(false);
@@ -398,6 +437,32 @@ class Machine {
   }
 
   hideBanner() { $('.banner', this.el).hidden = true; }
+
+  // Pop-up at the end of a bonus round: total won, times the bet, and every free spin.
+  showSummary(d) {
+    const el = $('.bsum', this.el);
+    const best = Math.max(0, ...d.wins);
+    const x = d.won / d.bet;
+    el.innerHTML = `<div class="bs-card">
+        <div class="bs-t">BONUS COMPLETE</div>
+        <div class="bs-sub">${this.cfg.name} · ${d.spins} free spins at ${fmtBet(d.bet)} CR</div>
+        <div class="bs-a">0.00</div>
+        <div class="bs-cr">CR WON · ${x >= 10 ? Math.round(x) : x.toFixed(1)}× your bet</div>
+        <div class="bs-spins">${d.wins.map((w, i) => `<div class="${w > 0 && w === best ? 'best' : w > 0 ? 'won' : ''}"><span>Spin ${i + 1}</span><b>${w > 0 ? fmt(w) : '—'}</b></div>`).join('')}</div>
+        <button class="bs-ok">COLLECT</button>
+      </div>`;
+    el.hidden = false;
+    el.querySelector('.bs-ok').addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); this.hideSummary(); });
+    const a = el.querySelector('.bs-a'), t0 = performance.now(), dur = 1800 / Game.SPEED;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur);
+      a.textContent = fmt(d.won * (1 - Math.pow(1 - k, 3)));
+      if (k < 1 && !el.hidden) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  hideSummary() { const el = $('.bsum', this.el); el.hidden = true; el.innerHTML = ''; }
 
   showWildReel(c) {
     const a = this.art, g = this.geom(), w = $('.wildrow', this.el);

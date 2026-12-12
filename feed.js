@@ -2,7 +2,7 @@
 // no key needed). Every price goes into the rules through Game.act('price', ...).
 // If the feed fails, the market freezes or closes; the rest of the game is unaffected.
 // Test mode: ?feed=off turns the feed off so __astra.price(p) can set prices by hand.
-import Game from './game.js?v=7';
+import Game from './game.js?v=8';
 
 const M = Game.CONFIG.market;
 const off = new URLSearchParams(location.search).get('feed') === 'off';

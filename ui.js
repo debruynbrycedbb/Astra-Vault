@@ -1,11 +1,11 @@
 // Lobby, header, modals and the Earth view. Reads Game.state, acts through Game.act().
-import Game from './game.js?v=7';
-import { getMachine, spriteStyle } from './slots.js?v=7';
-import { sfx } from './sound.js?v=7';
-import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=7';
-import { buildBond, renderBond, setBondUI } from './bond.js?v=7';
-import { buildMarket, renderMarket, setMarketUI } from './market.js?v=7';
-import { startFeed } from './feed.js?v=7';
+import Game from './game.js?v=8';
+import { getMachine, spriteStyle } from './slots.js?v=8';
+import { sfx } from './sound.js?v=8';
+import { buildBeer, renderBeer, renderBuzzChip, setBeerUI } from './beer.js?v=8';
+import { buildBond, renderBond, setBondUI } from './bond.js?v=8';
+import { buildMarket, renderMarket, setMarketUI } from './market.js?v=8';
+import { startFeed } from './feed.js?v=8';
 
 const $ = (s) => document.querySelector(s);
 const fmt = (x) => Game.fmt(x);
@@ -172,7 +172,7 @@ async function openStation3d() {
   load.hidden = false;
   load.textContent = 'Docking with Astra Vault… 0%';
   try {
-    const m = await import('./station3d.js?v=7');
+    const m = await import('./station3d.js?v=8');
     station = await m.openStation($('#world'), {
       onUse: (route) => { sfx.click(); location.hash = route; },
       onProgress: (f) => { load.textContent = `Docking with Astra Vault… ${Math.round(f * 100)}%`; },
